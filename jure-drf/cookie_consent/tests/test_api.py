@@ -197,6 +197,13 @@ class CookieConsentAPITests(APITestCase):
         self.assertTrue(secured.cookies["jure-consent"]["secure"])
         self.assertTrue(secured.cookies["jure-consent"]["httponly"])
 
+    def test_consent_samesite_override_beats_session_default(self):
+        with override_settings(COOKIE_CONSENT_SAMESITE="None", SESSION_COOKIE_SAMESITE="Lax"):
+            response = self.put_consent(self.client_class(), {"action": "accept_all"})
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.cookies["jure-consent"]["samesite"], "None")
+        self.assertTrue(response.cookies["jure-consent"]["secure"])
+
     def test_analytics_grant_is_refused_when_analytics_is_not_configured(self):
         with override_settings(COOKIE_ANALYTICS_CONFIGURED=False):
             refused = self.put_consent(

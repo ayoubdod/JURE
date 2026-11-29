@@ -124,6 +124,9 @@ class ConsultationRequestSerializer(serializers.ModelSerializer):
     updatedAt = serializers.DateTimeField(source="modified", read_only=True)
     confirmedAt = serializers.DateTimeField(source="confirmed_at", read_only=True)
     completedAt = serializers.DateTimeField(source="completed_at", read_only=True)
+    consultationCaseId = serializers.SerializerMethodField()
+    consultationCaseReference = serializers.SerializerMethodField()
+    appointment = serializers.SerializerMethodField()
 
     class Meta:
         model = ConsultationRequest
@@ -153,6 +156,9 @@ class ConsultationRequestSerializer(serializers.ModelSerializer):
             "updatedAt",
             "confirmedAt",
             "completedAt",
+            "consultationCaseId",
+            "consultationCaseReference",
+            "appointment",
         )
         read_only_fields = (
             "id",
@@ -169,7 +175,49 @@ class ConsultationRequestSerializer(serializers.ModelSerializer):
             "updatedAt",
             "confirmedAt",
             "completedAt",
+            "consultationCaseId",
+            "consultationCaseReference",
+            "appointment",
         )
+
+    def _expose_case_link(self) -> bool:
+        request = self.context.get("request")
+        return not (request and is_portal_client(request.user))
+
+    def get_consultationCaseId(self, obj):
+        if not self._expose_case_link():
+            return None
+        return obj.consultation_case_id
+
+    def get_appointment(self, obj):
+        case = obj.consultation_case if obj.consultation_case_id else None
+        data = (case.case_specific_data or {}) if case else {}
+        when = data.get("consultationDate")
+        if not when:
+            return None
+        appointment = {
+            "consultationDate": when,
+            "format": data.get("format") or "",
+            "durationMinutes": data.get("durationMinutes") or None,
+        }
+        for key in ("address", "city", "phoneNumber", "videoLink"):
+            value = data.get(key)
+            if isinstance(value, str) and value.strip():
+                appointment[key] = value.strip()
+        return appointment
+
+    def get_consultationCaseReference(self, obj):
+        if not self._expose_case_link() or not obj.consultation_case_id:
+            return None
+        case = obj.consultation_case
+        return case.reference if case else None
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not self._expose_case_link():
+            data.pop("consultationCaseId", None)
+            data.pop("consultationCaseReference", None)
+        return data
 
     def get_relatedCaseTitle(self, obj):
         case = obj.related_case
@@ -293,6 +341,25 @@ class StatusChangeSerializer(serializers.Serializer):
 
 class DeclineSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class ScheduleConsultationSerializer(serializers.Serializer):
+    """Appointment fields required before a consultation case can be created."""
+
+    consultationDate = serializers.DateTimeField()
+    consultationType = serializers.ChoiceField(
+        choices=["PREVENTIVE", "REACTIVE", "INITIAL", "FOLLOW_UP", "URGENT"],
+    )
+    legalDomain = serializers.ChoiceField(
+        choices=["FAMILY", "CRIMINAL", "CORPORATE", "LABOR", "REAL_ESTATE", "OTHER"],
+    )
+    format = serializers.ChoiceField(choices=["IN_PERSON", "PHONE", "VIDEO"])
+    durationMinutes = serializers.IntegerField(required=False, min_value=1, max_value=1440)
+    customLegalDomain = serializers.CharField(required=False, allow_blank=True)
+    address = serializers.CharField(required=False, allow_blank=True)
+    city = serializers.CharField(required=False, allow_blank=True)
+    phoneNumber = serializers.CharField(required=False, allow_blank=True)
+    videoLink = serializers.CharField(required=False, allow_blank=True)
 
 
 class CommentCreateSerializer(serializers.Serializer):

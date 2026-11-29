@@ -1839,6 +1839,35 @@ export interface AppMessages {
         paginationLabel: string;
         viewList: string;
         viewBoard: string;
+        unified: {
+          originPortal: string;
+          originCabinet: string;
+          requestKind: string;
+          stages: {
+            all: string;
+            received: string;
+            to_process: string;
+            to_confirm: string;
+            scheduled: string;
+            completed: string;
+            cancelled: string;
+          };
+          confirmRequest: string;
+          scheduleAppointment: string;
+          scheduleTitle: string;
+          scheduleHint: string;
+          confirmChatHint: string;
+          openScheduledCase: string;
+          preferredDatetime: string;
+          attachments: string;
+          originLabel: string;
+          requestDetailNav: string;
+          noAttachments: string;
+          schedulingSaved: string;
+          appointmentUpdated: string;
+          alreadyScheduled: string;
+          updateAppointment: string;
+        };
         detail: {
           back: string;
           edit: string;
@@ -3891,6 +3920,8 @@ export interface AppMessages {
       all: string;
       unread: string;
       cases: string;
+      consultations: string;
+      documents: string;
       messages: string;
       tasks: string;
       appointments: string;
@@ -3922,6 +3953,7 @@ export interface AppMessages {
     loading: string;
     emptyUnread: string;
     emptyHint: string;
+    emptyHintPortal: string;
     pinned: string;
     viewAll: string;
     activityAria: string;

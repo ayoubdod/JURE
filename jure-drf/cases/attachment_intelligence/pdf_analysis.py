@@ -64,14 +64,13 @@ def analyze_pdf(file_path: str) -> PdfAnalysis:
             raise AttachmentIntelligenceError(ENCRYPTED_PDF, "This PDF is password-protected.") from exc
 
     page_count = len(reader.pages)
-    if page_count > max_pages:
-        raise AttachmentIntelligenceError(
-            TOO_MANY_PAGES,
-            f"PDF has {page_count} pages (limit {max_pages}).",
-        )
+    oversized = page_count > max_pages
+    # Oversized PDFs: analyse / extract only the first max_pages. Refuse only when
+    # those pages still need OCR (full-file OCR would be too expensive).
+    analyze_upto = max_pages if oversized else page_count
 
     pages: list[PageAnalysis] = []
-    for index, page in enumerate(reader.pages, start=1):
+    for index, page in enumerate(reader.pages[:analyze_upto], start=1):
         try:
             text = page.extract_text() or ""
         except Exception:
@@ -86,17 +85,24 @@ def analyze_pdf(file_path: str) -> PdfAnalysis:
         )
 
     scanned = sum(1 for p in pages if p.needs_ocr)
-    digital = page_count - scanned
+    digital = len(pages) - scanned
     is_scanned = scanned > 0 and digital == 0
-    is_digital = scanned == 0 and page_count > 0
+    is_digital = scanned == 0 and len(pages) > 0
     is_mixed = scanned > 0 and digital > 0
+    needs_ocr = scanned > 0
+
+    if oversized and needs_ocr:
+        raise AttachmentIntelligenceError(
+            TOO_MANY_PAGES,
+            f"PDF has {page_count} pages (limit {max_pages}) and requires OCR.",
+        )
 
     return PdfAnalysis(
-        page_count=page_count,
+        page_count=len(pages),
         pages=pages,
         scanned_page_count=scanned,
         is_scanned=is_scanned or is_mixed,
         is_mixed=is_mixed,
         is_digital=is_digital,
-        needs_ocr=scanned > 0,
+        needs_ocr=needs_ocr,
     )

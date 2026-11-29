@@ -10,11 +10,14 @@ import { NotificationItem } from '@/components/notifications/NotificationItem';
 import { filterNotifications, groupNotificationsByDate } from '@/utils/notificationUtils';
 import { devError } from '@/utils/devLog';
 import { useAppTranslation } from '@/i18n';
+import useUserStore from '@/stores/userStore';
+import { isPortalClient } from '@/utils/portalAuth';
 
 const PAGE_SIZE = 20;
 
 export default function NotificationsPage() {
   const { t } = useAppTranslation();
+  const portalClient = isPortalClient(useUserStore((s) => s.user));
   const {
     markAsRead,
     markAllAsRead,
@@ -168,7 +171,9 @@ export default function NotificationsPage() {
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
             {t.notifications.emptyTitle}
           </p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t.notifications.emptySubtitle}</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {portalClient ? t.notifications.emptyHintPortal : t.notifications.emptySubtitle}
+          </p>
         </div>
       ) : (
         <div className="space-y-8">

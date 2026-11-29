@@ -24,11 +24,13 @@ export type ClientPortalMessages = {
   home: {
     greeting: string;
     subtitle: string;
+    firmLine: string;
     activeCases: string;
     pendingRequests: string;
     unreadMessages: string;
     myCases: string;
     myConsultations: string;
+    recentNotifications: string;
     attentionTitle: string;
     attentionClear: string;
     unreadOne: string;
@@ -37,6 +39,8 @@ export type ClientPortalMessages = {
     confirmedWithLawyer: string;
     confirmed: string;
     lawyerAssigned: string;
+    appointmentScheduled: string;
+    viewAppointment: string;
     readMessages: string;
     provideInformation: string;
     openRequest: string;
@@ -95,6 +99,17 @@ export type ClientPortalMessages = {
     confirmedTitle: string;
     confirmedBody: string;
     joinChat: string;
+    needsInfoTitle: string;
+    needsInfoBody: string;
+    uploadDocuments: string;
+    uploading: string;
+    appointmentTitle: string;
+    when: string;
+    duration: string;
+    durationMinutes: string;
+    place: string;
+    videoLink: string;
+    joinVideo: string;
     lawyer: string;
     timeline: string;
     comments: string;
@@ -157,6 +172,8 @@ export type ClientPortalMessages = {
     selectLawyer: string;
     assign: string;
     confirm: string;
+    confirmChatOnly: string;
+    schedule: string;
     decline: string;
     setStatus: string;
     clientComment: string;
@@ -187,11 +204,13 @@ export const clientPortalEn: ClientPortalMessages = {
   home: {
     greeting: 'Hello, {name}',
     subtitle: 'Here is an overview of your matters and your exchanges with your firm.',
+    firmLine: 'Your firm: {firm}',
     activeCases: 'Active cases',
     pendingRequests: 'Pending requests',
     unreadMessages: 'Unread messages',
     myCases: 'My cases',
     myConsultations: 'My consultations',
+    recentNotifications: 'Recent notifications',
     attentionTitle: 'Action required',
     attentionClear: 'Nothing is required from you right now.',
     unreadOne: 'You have a new message.',
@@ -200,6 +219,8 @@ export const clientPortalEn: ClientPortalMessages = {
     confirmedWithLawyer: 'Your consultation “{subject}” is confirmed with {lawyer}.',
     confirmed: 'Consultation confirmed: “{subject}”.',
     lawyerAssigned: '{lawyer} has been assigned to “{subject}”.',
+    appointmentScheduled: 'Upcoming appointment for “{subject}” on {when}.',
+    viewAppointment: 'View appointment',
     readMessages: 'Read messages',
     provideInformation: 'Provide information',
     openRequest: 'Open request',
@@ -267,6 +288,17 @@ export const clientPortalEn: ClientPortalMessages = {
     confirmedTitle: 'Your consultation is confirmed.',
     confirmedBody: 'You can now join the conversation with your assigned lawyer.',
     joinChat: 'Join conversation',
+    needsInfoTitle: 'Additional information requested',
+    needsInfoBody: 'Reply below and attach any documents your firm needs to continue.',
+    uploadDocuments: 'Upload a document',
+    uploading: 'Uploading…',
+    appointmentTitle: 'Your appointment',
+    when: 'When',
+    duration: 'Duration',
+    durationMinutes: '{count} min',
+    place: 'Place',
+    videoLink: 'Video link',
+    joinVideo: 'Join the video consultation',
     lawyer: 'Assigned lawyer',
     timeline: 'Timeline',
     comments: 'Updates from the firm',
@@ -317,6 +349,7 @@ export const clientPortalEn: ClientPortalMessages = {
     NEEDS_INFORMATION: 'Information required',
     ASSIGNED: 'Lawyer assigned',
     CONFIRMED: 'Confirmed',
+    SCHEDULED: 'Appointment scheduled',
     IN_PROGRESS: 'In progress',
     COMPLETED: 'Completed',
     DECLINED: 'Declined',
@@ -348,6 +381,7 @@ export const clientPortalEn: ClientPortalMessages = {
     DECLINED: 'Request declined',
     CHAT_ACTIVATED: 'Conversation activated',
     INFORMATION_REQUESTED: 'Additional information requested',
+    SCHEDULED: 'Consultation scheduled',
   },
   admin: {
     navLabel: 'Consultation requests',
@@ -376,6 +410,8 @@ export const clientPortalEn: ClientPortalMessages = {
     selectLawyer: 'Select a lawyer',
     assign: 'Assign',
     confirm: 'Confirm consultation',
+    confirmChatOnly: 'Confirm request (chat)',
+    schedule: 'Schedule appointment',
     decline: 'Decline',
     setStatus: 'Update status',
     clientComment: 'Client-facing comment',
@@ -408,11 +444,13 @@ export const clientPortalFr: ClientPortalMessages = {
   home: {
     greeting: 'Bonjour, {name}',
     subtitle: 'Voici un aperçu de vos dossiers et de vos échanges avec votre cabinet.',
+    firmLine: 'Votre cabinet : {firm}',
     activeCases: 'Dossiers actifs',
     pendingRequests: 'Demandes en attente',
     unreadMessages: 'Messages non lus',
     myCases: 'Mes dossiers',
     myConsultations: 'Mes consultations',
+    recentNotifications: 'Notifications récentes',
     attentionTitle: 'Action requise',
     attentionClear: 'Aucune action n’est requise de votre part.',
     unreadOne: 'Vous avez un nouveau message.',
@@ -421,6 +459,8 @@ export const clientPortalFr: ClientPortalMessages = {
     confirmedWithLawyer: 'Votre consultation « {subject} » est confirmée avec {lawyer}.',
     confirmed: 'Consultation confirmée : « {subject} ».',
     lawyerAssigned: '{lawyer} a été désigné pour « {subject} ».',
+    appointmentScheduled: 'Rendez-vous à venir pour « {subject} » le {when}.',
+    viewAppointment: 'Voir le rendez-vous',
     readMessages: 'Lire les messages',
     provideInformation: 'Compléter',
     openRequest: 'Ouvrir la demande',
@@ -488,6 +528,17 @@ export const clientPortalFr: ClientPortalMessages = {
     confirmedTitle: 'Votre consultation est confirmée.',
     confirmedBody: 'Vous pouvez rejoindre la conversation avec votre avocat.',
     joinChat: 'Rejoindre la conversation',
+    needsInfoTitle: 'Informations complémentaires demandées',
+    needsInfoBody: 'Répondez ci-dessous et joignez les documents dont votre cabinet a besoin.',
+    uploadDocuments: 'Ajouter un document',
+    uploading: 'Envoi…',
+    appointmentTitle: 'Votre rendez-vous',
+    when: 'Quand',
+    duration: 'Durée',
+    durationMinutes: '{count} min',
+    place: 'Lieu',
+    videoLink: 'Lien visio',
+    joinVideo: 'Rejoindre la consultation en visio',
     lawyer: 'Avocat assigné',
     timeline: 'Chronologie',
     comments: 'Commentaires du cabinet',
@@ -538,6 +589,7 @@ export const clientPortalFr: ClientPortalMessages = {
     NEEDS_INFORMATION: 'Informations complémentaires requises',
     ASSIGNED: 'Avocat assigné',
     CONFIRMED: 'Consultation confirmée',
+    SCHEDULED: 'Rendez-vous planifié',
     IN_PROGRESS: 'Consultation en cours',
     COMPLETED: 'Consultation terminée',
     DECLINED: 'Demande refusée',
@@ -569,6 +621,7 @@ export const clientPortalFr: ClientPortalMessages = {
     DECLINED: 'Demande refusée',
     CHAT_ACTIVATED: 'Conversation activée',
     INFORMATION_REQUESTED: 'Informations complémentaires demandées',
+    SCHEDULED: 'Consultation planifiée',
   },
   admin: {
     navLabel: 'Demandes de consultation',
@@ -597,6 +650,8 @@ export const clientPortalFr: ClientPortalMessages = {
     selectLawyer: 'Choisir un avocat',
     assign: 'Assigner',
     confirm: 'Confirmer la consultation',
+    confirmChatOnly: 'Confirmer la demande (chat)',
+    schedule: 'Planifier le rendez-vous',
     decline: 'Refuser',
     setStatus: 'Mettre à jour le statut',
     clientComment: 'Commentaire client',
@@ -629,11 +684,13 @@ export const clientPortalAr: ClientPortalMessages = {
   home: {
     greeting: 'مرحباً، {name}',
     subtitle: 'هذه نظرة على ملفاتك وتبادلاتك مع مكتبك.',
+    firmLine: 'مكتبك: {firm}',
     activeCases: 'قضايا نشطة',
     pendingRequests: 'طلبات قيد الانتظار',
     unreadMessages: 'رسائل غير مقروءة',
     myCases: 'قضاياي',
     myConsultations: 'استشاراتي',
+    recentNotifications: 'الإشعارات الأخيرة',
     attentionTitle: 'إجراء مطلوب',
     attentionClear: 'لا إجراء مطلوب منك حالياً.',
     unreadOne: 'لديك رسالة جديدة.',
@@ -642,6 +699,8 @@ export const clientPortalAr: ClientPortalMessages = {
     confirmedWithLawyer: 'استشارتك «{subject}» مؤكدة مع {lawyer}.',
     confirmed: 'استشارة مؤكدة: «{subject}».',
     lawyerAssigned: 'تم تعيين {lawyer} لـ «{subject}».',
+    appointmentScheduled: 'موعد قادم لـ «{subject}» في {when}.',
+    viewAppointment: 'عرض الموعد',
     readMessages: 'قراءة الرسائل',
     provideInformation: 'تقديم المعلومات',
     openRequest: 'فتح الطلب',
@@ -709,6 +768,17 @@ export const clientPortalAr: ClientPortalMessages = {
     confirmedTitle: 'تم تأكيد استشارتك.',
     confirmedBody: 'يمكنك الآن الانضمام إلى المحادثة مع محاميك.',
     joinChat: 'الانضمام إلى المحادثة',
+    needsInfoTitle: 'مطلوب معلومات إضافية',
+    needsInfoBody: 'أجب أدناه وأرفق أي مستندات يحتاجها مكتبك للمتابعة.',
+    uploadDocuments: 'رفع مستند',
+    uploading: 'جارٍ الرفع…',
+    appointmentTitle: 'موعدك',
+    when: 'الموعد',
+    duration: 'المدة',
+    durationMinutes: '{count} د',
+    place: 'المكان',
+    videoLink: 'رابط الفيديو',
+    joinVideo: 'الانضمام إلى الاستشارة عبر الفيديو',
     lawyer: 'المحامي المعيّن',
     timeline: 'الجدول الزمني',
     comments: 'تعليقات المكتب',
@@ -759,6 +829,7 @@ export const clientPortalAr: ClientPortalMessages = {
     NEEDS_INFORMATION: 'معلومات إضافية مطلوبة',
     ASSIGNED: 'تم تعيين محامٍ',
     CONFIRMED: 'مؤكدة',
+    SCHEDULED: 'تم جدولة الموعد',
     IN_PROGRESS: 'قيد التنفيذ',
     COMPLETED: 'مكتملة',
     DECLINED: 'مرفوضة',
@@ -790,6 +861,7 @@ export const clientPortalAr: ClientPortalMessages = {
     DECLINED: 'تم رفض الطلب',
     CHAT_ACTIVATED: 'تم تفعيل المحادثة',
     INFORMATION_REQUESTED: 'طُلبت معلومات إضافية',
+    SCHEDULED: 'تمت جدولة الاستشارة',
   },
   admin: {
     navLabel: 'طلبات الاستشارة',
@@ -818,6 +890,8 @@ export const clientPortalAr: ClientPortalMessages = {
     selectLawyer: 'اختر محامياً',
     assign: 'تعيين',
     confirm: 'تأكيد الاستشارة',
+    confirmChatOnly: 'تأكيد الطلب (محادثة)',
+    schedule: 'جدولة الموعد',
     decline: 'رفض',
     setStatus: 'تحديث الحالة',
     clientComment: 'تعليق للعميل',

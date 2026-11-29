@@ -261,10 +261,20 @@ class ChatConsumer(CallSignalingMixin, AsyncJsonWebsocketConsumer):
     @database_sync_to_async
     def get_last_messages(self):
         # Cap inbox bootstrap so connection.established cannot stall presence.
+        # Call-history rows are system events (same as notification.new skip).
+        # Only active memberships — left/deleted chats must not inflate the badge.
+        from ..models import ConversationMembership
+
+        call_types = Message.call_message_types()
+        active_conv_ids = ConversationMembership.objects.filter(
+            user=self.user,
+            is_deleted=False,
+        ).values_list("conversation_id", flat=True)
         return list(
-            Message.objects.filter(conversation__participants=self.user)
+            Message.objects.filter(conversation_id__in=active_conv_ids)
             .exclude(sender=self.user)
-            .prefetch_related("attachments")
+            .exclude(message_type__in=call_types)
+            .prefetch_related("attachments", "read_by")
             .order_by("-sent_at")[:80]
         )
 

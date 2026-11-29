@@ -10,9 +10,11 @@ export type CaseTypeChoice = 'CONSULTATION' | 'LITIGATION' | 'ADMINISTRATIVE_DUT
 export interface CaseTypeSelectorProps {
   onSelect: (type: CaseTypeChoice) => void;
   className?: string;
+  /** Types omitted from the picker. Consultations are created from their own page. */
+  exclude?: CaseTypeChoice[];
 }
 
-const CaseTypeSelector: React.FC<CaseTypeSelectorProps> = ({ onSelect, className }) => {
+const CaseTypeSelector: React.FC<CaseTypeSelectorProps> = ({ onSelect, className, exclude }) => {
   const { t } = useAppTranslation();
 
   const caseTypes: {
@@ -39,11 +41,16 @@ const CaseTypeSelector: React.FC<CaseTypeSelectorProps> = ({ onSelect, className
       description: t.cases.modal.types.administrative.description,
       icon: FileCheck,
     },
-  ];
+  ].filter((opt) => !exclude?.includes(opt.value));
 
   return (
     <div className={cn(className)}>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:items-stretch">
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-2 sm:items-stretch',
+          caseTypes.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
+        )}
+      >
         {caseTypes.map((opt) => {
           const Icon = opt.icon;
           return (

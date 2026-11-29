@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,6 +14,12 @@ import { localePath } from "@/marketing/site";
 import { fetchConsent, saveConsent } from "@/lib/cookieConsent/api";
 import { applyAnalyticsConsent } from "@/lib/cookieConsent/applyAnalytics";
 import { OPEN_COOKIE_PREFERENCES_EVENT } from "@/lib/cookieConsent/events";
+import {
+  readLocalConsent,
+  resolveDecision,
+  writeBodyFromLocal,
+  writeLocalConsent,
+} from "@/lib/cookieConsent/local";
 import "@/components/common/aurora.css";
 import {
   bannerRequired,
@@ -24,13 +30,8 @@ import {
   type ConsentEnvelope,
 } from "@/lib/cookieConsent/logic";
 
-function isMarketingPath(pathname: string): boolean {
-  return /^\/(en|fr|ar)(\/|$)/.test(pathname);
-}
-
 export default function CookieConsentHost() {
   const { lang, t } = useAppTranslation();
-  const location = useLocation();
   const copy = t.cookies;
   const [envelope, setEnvelope] = useState<ConsentEnvelope | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -44,14 +45,44 @@ export default function CookieConsentHost() {
   useEffect(() => {
     let cancelled = false;
     fetchConsent()
-      .then((next) => {
+      .then(async (next) => {
         if (cancelled) return;
-        setEnvelope(next);
+        const local = readLocalConsent();
+        const decision = resolveDecision(next.decision, next.policy_version, local);
+        if (next.decision) writeLocalConsent(next.decision);
+        const merged: ConsentEnvelope = { ...next, decision };
+        setEnvelope(merged);
         setStatus("ready");
-        setBannerOpen(bannerRequired(next.decision));
+        setBannerOpen(bannerRequired(decision));
+
+        // Cookie was not resent (cross-origin SameSite) — re-save to restore it.
+        if (!next.decision && decision && local && local.policy_version === next.policy_version) {
+          try {
+            const restored = await saveConsent(writeBodyFromLocal(local));
+            if (cancelled) return;
+            writeLocalConsent(restored.decision);
+            setEnvelope(restored);
+            setBannerOpen(bannerRequired(restored.decision));
+          } catch {
+            // Keep the local mirror; banner already closed.
+          }
+        }
       })
       .catch(() => {
         if (cancelled) return;
+        const local = readLocalConsent();
+        if (local) {
+          const decision = resolveDecision(null, local.policy_version, local);
+          setEnvelope({
+            policy_version: local.policy_version,
+            analytics_configured: false,
+            subject: "anonymous",
+            decision,
+          });
+          setStatus("ready");
+          setBannerOpen(bannerRequired(decision));
+          return;
+        }
         setStatus("error");
         setBannerOpen(true);
       });
@@ -85,6 +116,7 @@ export default function CookieConsentHost() {
   }, [envelope]);
 
   const applySaved = (next: ConsentEnvelope) => {
+    writeLocalConsent(next.decision);
     setEnvelope(next);
     setStatus("ready");
     setBannerOpen(false);
@@ -117,7 +149,6 @@ export default function CookieConsentHost() {
 
   const analyticsConfigured = envelope?.analytics_configured === true;
   const policyHref = localePath(lang, "cookies");
-  const showLauncher = !bannerOpen && status !== "loading" && !isMarketingPath(location.pathname);
 
   return (
     <>
@@ -173,17 +204,6 @@ export default function CookieConsentHost() {
           </div>
           {saveError ? <p className="relative z-[1] mx-auto mt-3 max-w-5xl text-sm text-red-200">{copy.saveError}</p> : null}
         </div>
-      ) : null}
-
-      {showLauncher ? (
-        <button
-          type="button"
-          className="auth-hero-btn fixed bottom-4 end-4 z-40 rounded-full px-3 py-2 text-xs font-semibold"
-          style={{ marginBottom: "env(safe-area-inset-bottom)" }}
-          onClick={openCustomize}
-        >
-          {copy.launcher}
-        </button>
       ) : null}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

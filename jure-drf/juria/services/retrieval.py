@@ -284,10 +284,21 @@ def authorized_source_rows(project: JuriaProject) -> list[JuriaProjectSource]:
     return allowed
 
 
-def retrieve_for_query(project: JuriaProject, query: str, *, limit: int = 8) -> list[dict[str, Any]]:
+def _retrieval_limit(default: int = 8) -> int:
+    return int(getattr(settings, "JURIA_RETRIEVAL_LIMIT", default) or default)
+
+
+def _max_hits_per_document() -> int:
+    return int(getattr(settings, "JURIA_RETRIEVAL_MAX_PER_DOCUMENT", 2) or 2)
+
+
+def retrieve_for_query(project: JuriaProject, query: str, *, limit: int | None = None) -> list[dict[str, Any]]:
     """Return real retrieval hits. Empty list if nothing relevant is found."""
     if getattr(project, "is_simple", False):
         return []
+
+    if limit is None:
+        limit = _retrieval_limit(12)
 
     max_chunk = _max_chunk_chars()
     cabinet_id = getattr(project, "cabinet_id", None)
@@ -403,9 +414,14 @@ def retrieve_for_query(project: JuriaProject, query: str, *, limit: int = 8) -> 
         return []
 
     scored = _score_candidates(query, candidates)
-    # Deduplicate near-identical passages (same doc + page + leading text).
+    # Deduplicate near-identical passages (same doc + page + leading text),
+    # then diversify so one long memo/RFI cannot crowd out other READY docs.
     deduped: list[dict[str, Any]] = []
     seen: set[tuple] = set()
+    per_doc: dict[str, int] = {}
+    max_per_doc = max(1, _max_hits_per_document())
+    leftovers: list[dict[str, Any]] = []
+
     for hit in scored:
         if hit.get("relevance", 0) <= 0:
             continue
@@ -417,6 +433,17 @@ def retrieve_for_query(project: JuriaProject, query: str, *, limit: int = 8) -> 
         if key in seen:
             continue
         seen.add(key)
+        doc_id = str(hit.get("document_id") or "")
+        count = per_doc.get(doc_id, 0)
+        if count >= max_per_doc:
+            leftovers.append(hit)
+            continue
+        per_doc[doc_id] = count + 1
+        deduped.append(hit)
+        if len(deduped) >= limit:
+            return deduped
+
+    for hit in leftovers:
         deduped.append(hit)
         if len(deduped) >= limit:
             break

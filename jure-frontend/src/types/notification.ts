@@ -59,6 +59,8 @@ export type NotificationFilterId =
   | 'unread'
   | 'urgent'
   | 'cases'
+  | 'consultations'
+  | 'documents'
   | 'tasks'
   | 'appointments'
   | 'finance'

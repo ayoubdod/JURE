@@ -5,10 +5,28 @@ const BASE = '/portal/';
 
 export type PortalDashboard = {
   clientName: string;
+  firmName: string | null;
   activeCasesCount: number;
   pendingConsultationsCount: number;
   unreadMessagesCount: number;
   upcomingConsultations: ConsultationListItem[];
+  upcomingAppointments: Array<{
+    consultationId: number;
+    subject: string;
+    reference: string;
+    consultationDate: string;
+    format: string;
+    assignedLawyer: string | null;
+  }>;
+  recentNotifications: Array<{
+    id: number;
+    type: string;
+    title: string;
+    message: string;
+    isRead: boolean;
+    createdAt: string;
+    actionUrl: string;
+  }>;
   recentCases: Array<{
     id: number;
     title: string;
@@ -39,16 +57,22 @@ export type PortalCaseListItem = {
   } | null;
 };
 
+export type PortalDocument = {
+  id: number;
+  name: string;
+  type: string;
+  size: number | null;
+  date: string;
+  uploadedBy: string;
+  caseId: number;
+  caseTitle: string;
+  caseReference: string;
+  url: string | null;
+};
+
 export type PortalCaseDetail = PortalCaseListItem & {
   description: string | null;
-  documents: Array<{
-    id: number;
-    name: string;
-    type: string;
-    date: string;
-    uploadedBy: string;
-    url: string | null;
-  }>;
+  documents: PortalDocument[];
   timeline: Array<{
     id: string | number;
     kind: string;
@@ -72,3 +96,6 @@ export const apiListPortalCases = () =>
 
 export const apiGetPortalCase = (id: number | string) =>
   axiosInstance.get<PortalCaseDetail>(`${BASE}cases/${id}/`);
+
+export const apiListPortalDocuments = () =>
+  axiosInstance.get<PortalDocument[]>(`${BASE}documents/`);

@@ -14,6 +14,10 @@ def case_action_url(case) -> str:
     return f"/dashboard/cases/{segment}/case-{case.id}"
 
 
+def case_client_action_url(case) -> str:
+    return f"/client/cases/{int(case.id)}"
+
+
 def task_action_url(task_id: int) -> str:
     return f"/dashboard/tasks?task={int(task_id)}"
 
@@ -52,4 +56,4 @@ def consultation_request_client_url(consultation_id: int) -> str:
 
 
 def consultation_request_staff_url(consultation_id: int) -> str:
-    return f"/dashboard/consultations/{int(consultation_id)}"
+    return f"/dashboard/cases/consultations/requests/{int(consultation_id)}"

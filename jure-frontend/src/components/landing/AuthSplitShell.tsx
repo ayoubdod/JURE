@@ -13,18 +13,19 @@ type AuthSplitShellProps = {
   heading: string;
   subtitle?: string;
   footer?: string;
+  title?: string;
   children: React.ReactNode;
 };
 
 const LOGIN_ART = "/images/landing-page/login-justice.jpg";
 
-const AuthSplitShell = ({ eyebrow, heading, subtitle, footer, children }: AuthSplitShellProps) => {
+const AuthSplitShell = ({ eyebrow, heading, subtitle, footer, title, children }: AuthSplitShellProps) => {
   const { t } = useAppTranslation();
 
   return (
     <div className="auth-hero-page relative flex h-dvh min-h-screen w-full overflow-hidden">
       <Helmet>
-        <title>{t.auth.signInButton} | JURE</title>
+        <title>{title ?? t.auth.signInButton} | JURE</title>
       </Helmet>
       <aside className="relative hidden h-full w-[46%] shrink-0 flex-col overflow-hidden p-10 text-white lg:flex xl:w-[50%] xl:p-14">
           <img

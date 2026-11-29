@@ -31,7 +31,8 @@ export function saveNotificationPrefs(p: NotificationPrefs): void {
 export function shouldAlertForNotificationType(type: string, prefs: NotificationPrefs): boolean {
   const t = (type || '').toUpperCase();
   if (t.startsWith('TASK_')) return prefs.tasks;
-  if (t.startsWith('CASE_')) return prefs.cases;
+  if (t.startsWith('CASE_') || t === 'DOCUMENT_SHARED') return prefs.cases;
+  if (t.startsWith('CONSULTATION_')) return prefs.appointments;
   if (t.startsWith('APPOINTMENT_')) return prefs.appointments;
   if (t === 'NEW_MESSAGE' || t === 'NEW_MESSAGE_DAILY_REMINDER' || t === 'CALL_MISSED') return prefs.messages;
   if (

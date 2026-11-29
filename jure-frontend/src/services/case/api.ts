@@ -6,6 +6,8 @@ const CASES_BASE = '/cases/';
 export type GetCasesParams = {
     /** CONSULTATION | LITIGATION | ADMINISTRATIVE */
     caseType?: 'CONSULTATION' | 'LITIGATION' | 'ADMINISTRATIVE';
+    /** Omit this type when caseType is not set. Used so Cases excludes consultations. */
+    excludeCaseType?: 'CONSULTATION' | 'LITIGATION' | 'ADMINISTRATIVE';
     /** Comma-separated accepted by backend, e.g. OPEN,IN_PROGRESS */
     status?: string;
     search?: string;

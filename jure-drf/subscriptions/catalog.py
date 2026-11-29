@@ -30,7 +30,7 @@ SHARED_FEATURES = [
 PLANS = [
     {
         "code": "solo",
-        "name": "Solo",
+        "name": "Starter",
         "description": "Independent lawyers and small practices.",
         "monthly_price": "399.00",
         "annual_price": "4068.00",
@@ -47,7 +47,7 @@ PLANS = [
     },
     {
         "code": "cabinet",
-        "name": "Cabinet",
+        "name": "Pro",
         "description": "Small and medium law firms.",
         "monthly_price": "999.00",
         "annual_price": "10188.00",

@@ -4,6 +4,7 @@ import { useAppTranslation, formatDate } from '@/i18n';
 import { apiGetPortalCase, type PortalCaseDetail } from '@/services/portal/api';
 import { Button } from '@/components/ui/button';
 import { ClientPageHeader } from '@/components/client/ClientPageHeader';
+import { fetchAuthenticatedMediaBlob } from '@/lib/authenticatedMedia';
 
 const ClientCaseDetailPage = () => {
   const { caseId } = useParams();
@@ -20,6 +21,22 @@ const ClientCaseDetailPage = () => {
       .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [caseId]);
+
+  const download = async (url: string, name: string) => {
+    try {
+      const blob = await fetchAuthenticatedMediaBlob(url);
+      const objectUrl = URL.createObjectURL(blob);
+      const a = window.document.createElement('a');
+      a.href = objectUrl;
+      a.download = name || 'document';
+      window.document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2_000);
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  };
 
   if (loading) return <div className="h-48 animate-pulse rounded-xl bg-slate-200" />;
   if (error || !data) {
@@ -102,16 +119,15 @@ const ClientCaseDetailPage = () => {
                     {doc.uploadedBy} · {new Date(doc.date).toLocaleDateString()}
                   </p>
                 </div>
-                {doc.url && (
-                  <a
-                    href={doc.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm text-[#64499D] hover:underline"
+                {doc.url ? (
+                  <button
+                    type="button"
+                    onClick={() => void download(doc.url as string, doc.name)}
+                    className="text-sm font-medium text-[#64499D] hover:underline"
                   >
                     {cp.common.download}
-                  </a>
-                )}
+                  </button>
+                ) : null}
               </li>
             ))}
           </ul>

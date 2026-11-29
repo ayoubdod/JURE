@@ -105,6 +105,15 @@ class ConsultationRequest(TimeStampedModel):
     )
     confirmed_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    # Set only when a real consultation appointment is scheduled.
+    # Chat confirmation does not create a case and leaves this empty.
+    consultation_case = models.OneToOneField(
+        "cases.Case",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="source_consultation_request",
+    )
 
     class Meta:
         ordering = ["-created"]
@@ -168,6 +177,7 @@ class ConsultationEvent(TimeStampedModel):
         DECLINED = "DECLINED", _("Declined")
         CHAT_ACTIVATED = "CHAT_ACTIVATED", _("Chat activated")
         INFORMATION_REQUESTED = "INFORMATION_REQUESTED", _("Information requested")
+        SCHEDULED = "SCHEDULED", _("Scheduled")
 
     consultation = models.ForeignKey(
         ConsultationRequest,

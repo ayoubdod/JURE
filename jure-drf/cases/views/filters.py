@@ -104,6 +104,14 @@ class CaseFilter(filters.BaseFilterBackend):
 
         if case_type:
             queryset = queryset.filter(case_type=case_type)
+        else:
+            exclude_type = request.query_params.get("excludeCaseType") or request.query_params.get(
+                "exclude_case_type"
+            )
+            if exclude_type == "ADMINISTRATIVE_DUTY":
+                exclude_type = "ADMINISTRATIVE"
+            if exclude_type:
+                queryset = queryset.exclude(case_type=exclude_type)
         if not _flag(request, "includeFollowUps"):
             queryset = queryset.filter(parent_consultation__isnull=True)
         if status_val:

@@ -466,6 +466,9 @@ PRIVACY_ENFORCE_EGRESS_TICKET = env.bool("PRIVACY_ENFORCE_EGRESS_TICKET", defaul
 COOKIE_CONSENT_POLICY_VERSION = env.str("COOKIE_CONSENT_POLICY_VERSION", default="1.0")
 COOKIE_CONSENT_COOKIE_NAME = "jure-consent"
 COOKIE_CONSENT_MAX_AGE = 60 * 60 * 24 * 365
+# Optional override; when unset, the consent cookie follows SESSION_COOKIE_SAMESITE.
+# Use "None" when the SPA and API are on different origins (cross-site credentialed XHR).
+COOKIE_CONSENT_SAMESITE = env.str("COOKIE_CONSENT_SAMESITE", default="") or None
 # True only when a browser analytics provider is actually deployed.
 COOKIE_ANALYTICS_CONFIGURED = env.bool("COOKIE_ANALYTICS_CONFIGURED", default=False)
 
@@ -492,6 +495,8 @@ ATTACHMENT_EXTRACTION_MAX_TOTAL_CHARS = env.int(
 # Juria retrieval / context (Phase 4 — keyword retrieval, no embeddings)
 # --------------------------------------------------------------------------------------
 JURIA_RETRIEVAL_MAX_CHUNK_CHARS = env.int("JURIA_RETRIEVAL_MAX_CHUNK_CHARS", default=1200)
+JURIA_RETRIEVAL_LIMIT = env.int("JURIA_RETRIEVAL_LIMIT", default=12)
+JURIA_RETRIEVAL_MAX_PER_DOCUMENT = env.int("JURIA_RETRIEVAL_MAX_PER_DOCUMENT", default=2)
 JURIA_RETRIEVAL_PAGE_SUBCHUNK_CHARS = env.int("JURIA_RETRIEVAL_PAGE_SUBCHUNK_CHARS", default=2500)
 JURIA_CONTEXT_MAX_RETRIEVED_CHARS = env.int("JURIA_CONTEXT_MAX_RETRIEVED_CHARS", default=24_000)
 # Phase 5B — lexical default BM25; hybrid embeddings optional (local only).

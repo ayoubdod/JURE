@@ -96,12 +96,6 @@ const SignupShell = ({ currentStep, steps, wide = false, children }: SignupShell
               <LangSwitcher />
               <ThemeToggle />
               <Link
-                to="/signin"
-                className="text-xs font-semibold text-[#2949e8] transition-colors hover:underline dark:text-[#b968ff]"
-              >
-                {shell.signIn}
-              </Link>
-              <Link
                 to="/"
                 className="hidden items-center gap-1.5 text-xs text-slate-500 transition-colors hover:text-[#2949e8] sm:inline-flex dark:text-slate-400 dark:hover:text-[#b968ff]"
               >

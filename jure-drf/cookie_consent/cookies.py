@@ -8,7 +8,14 @@ from django.conf import settings
 
 
 def _samesite() -> str:
-    """Follow the session cookie so the id is stored on the same cross-site API calls."""
+    """Prefer an explicit consent SameSite; otherwise follow the session cookie.
+
+    Cross-origin SPAs (Vite → API) need SameSite=None or the anonymous id is
+    not resent on XHR and every visit looks like a first visit.
+    """
+    value = getattr(settings, "COOKIE_CONSENT_SAMESITE", None)
+    if value:
+        return str(value)
     value = getattr(settings, "SESSION_COOKIE_SAMESITE", None) or "Lax"
     return str(value)
 

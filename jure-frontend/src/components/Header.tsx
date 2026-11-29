@@ -80,6 +80,9 @@ const Header = () => {
   const debouncedSearchValue = useDebounce(searchValue, 300);
   
   const recentMessages: ChatMessage[] = (chatStore.notifications || []).filter((m) => m.is_message);
+  const unreadByConversationId = chatStore.unreadByConversationId ?? {};
+  /** Badge source of truth: REST conversation unread totals (not WS inbox message flags). */
+  const unreadMessagesCount = chatStore.unreadTotal ?? 0;
 
   // Format message time: today = time only, else date + time
   const formatMessageTime = (dateString?: string): string => {
@@ -96,7 +99,7 @@ const Header = () => {
       ' ' + date.toLocaleTimeString(intlLocale(lang), { hour: '2-digit', minute: '2-digit' });
   };
 
-  // Group messages by conversation_id; keep latest message per conversation, count unread only
+  // Group messages by conversation_id; keep latest message per conversation
   type GroupedMessage = { lastMessage: ChatMessage; unreadCount: number; hasUnread: boolean };
   const groupedMessages = React.useMemo(() => {
     const byConv = new Map<number, ChatMessage[]>();
@@ -107,10 +110,10 @@ const Header = () => {
       byConv.get(convId)!.push(m);
     }
     const result: GroupedMessage[] = [];
-    byConv.forEach((msgs) => {
+    byConv.forEach((msgs, convId) => {
       msgs.sort((a, b) => new Date(b.created ?? 0).getTime() - new Date(a.created ?? 0).getTime());
       const last = msgs[0];
-      const unreadCount = msgs.filter((m) => m.unread).length;
+      const unreadCount = unreadByConversationId[convId] ?? 0;
       const hasUnread = unreadCount > 0;
       result.push({ lastMessage: last, unreadCount, hasUnread });
     });
@@ -119,57 +122,7 @@ const Header = () => {
         new Date(b.lastMessage.created ?? 0).getTime() - new Date(a.lastMessage.created ?? 0).getTime()
     );
     return result;
-  }, [recentMessages]);
-  
-  // const recentMessages = [
-  //   { 
-  //     id: 1, 
-  //     sender: "John Smith", 
-  //     message: "Thanks for the contract review. When can we schedule the next meeting?", 
-  //     time: "2 min ago", 
-  //     unread: true,
-  //     avatar: "JS",
-  //     conversationId: 1
-  //   },
-  //   { 
-  //     id: 2, 
-  //     sender: "Sarah Johnson", 
-  //     message: "I have some questions about the legal documents.", 
-  //     time: "1 hour ago", 
-  //     unread: true,
-  //     avatar: "SJ",
-  //     conversationId: 2
-  //   },
-  //   { 
-  //     id: 3, 
-  //     sender: "Michael Brown", 
-  //     message: "Could you please send me the updated terms?", 
-  //     time: "2 hours ago", 
-  //     unread: false,
-  //     avatar: "MB",
-  //     conversationId: 3
-  //   },
-  //   { 
-  //     id: 4, 
-  //     sender: "Emily Davis", 
-  //     message: "The meeting went well. I'll send you the notes.", 
-  //     time: "3 hours ago", 
-  //     unread: false,
-  //     avatar: "ED",
-  //     conversationId: 4
-  //   },
-  //   { 
-  //     id: 5, 
-  //     sender: "Robert Wilson", 
-  //     message: "Can we reschedule our appointment for tomorrow?", 
-  //     time: "1 day ago", 
-  //     unread: false,
-  //     avatar: "RW",
-  //     conversationId: 5
-  //   }
-  // ];
-
-  const unreadMessagesCount = recentMessages.filter(m => m.unread).length;
+  }, [recentMessages, unreadByConversationId]);
 
   const ROUTE_LABELS: Record<string, string> = {
     '': t.sidebar.dashboard,
@@ -181,6 +134,7 @@ const Header = () => {
     cases: t.sidebar.cases,
     consultation: t.sidebar.consultation,
     consultations: t.sidebar.consultation,
+    requests: t.cases.workspaces.consultation.unified.requestDetailNav,
     litigation: t.sidebar.litigation,
     administrative: t.sidebar.administrative,
     clients: t.sidebar.clients,
@@ -229,10 +183,15 @@ const Header = () => {
 
   const buildBreadcrumbs = (pathname: string) => {
     const segments = pathname.split('/').filter(Boolean);
-    return segments.map((segment, index) => ({
-      name: formatSegment(segment, index, segments),
-      path: '/' + segments.slice(0, index + 1).join('/'),
-    }));
+    const consultationOutsideCases =
+      segments[1] === 'cases' && segments[2] === 'consultations';
+    return segments
+      .map((segment, index) => ({
+        name: formatSegment(segment, index, segments),
+        path: '/' + segments.slice(0, index + 1).join('/'),
+        hidden: consultationOutsideCases && index === 1,
+      }))
+      .filter((crumb) => !crumb.hidden);
   };
 
   const breadcrumbs = buildBreadcrumbs(location.pathname);
@@ -280,6 +239,25 @@ const Header = () => {
     }
   }, [chatStore.isConnected, chatStore.isConnecting]);
 
+  // After inbox bootstrap / reconnect, align badge with real conversation unread counts.
+  useEffect(() => {
+    if (!chatStore.isConnected || !useUserStore.getState().isLoggedIn) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      apiListConversations()
+        .then((res) => {
+          if (cancelled) return;
+          const list = Array.isArray(res.data) ? res.data : [];
+          useChatStore.getState().reconcileInboxWithConversationUnread(list);
+        })
+        .catch(() => {});
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [chatStore.isConnected]);
+
   useEffect(() => {
     if (!messagesOpen) return;
     let cancelled = false;
@@ -305,7 +283,10 @@ const Header = () => {
             display_name: (c as API.Conversation).display_name,
           });
         }
-        if (!cancelled) setConversationMetaById(m);
+        if (!cancelled) {
+          setConversationMetaById(m);
+          useChatStore.getState().reconcileInboxWithConversationUnread(list);
+        }
       })
       .catch(() => {});
     return () => {

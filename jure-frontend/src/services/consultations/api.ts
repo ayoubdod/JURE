@@ -25,6 +25,57 @@ export type LegalArea =
 
 export type PreferredFormat = 'CHAT' | 'VIDEO' | 'PHONE' | 'IN_PERSON';
 
+export type ConsultationWorkspaceStage =
+  | 'received'
+  | 'to_process'
+  | 'to_confirm'
+  | 'scheduled'
+  | 'completed'
+  | 'cancelled';
+
+export type ConsultationWorkspaceOrigin = 'portal' | 'cabinet';
+export type ConsultationWorkspaceKind = 'request' | 'consultation';
+
+/** Normalized row from GET /consultations/workspace/ — do not reconstruct lifecycle locally. */
+export type ConsultationWorkspaceItem = {
+  key: string;
+  kind: ConsultationWorkspaceKind;
+  origin: ConsultationWorkspaceOrigin;
+  stage: ConsultationWorkspaceStage;
+  requestId: number | null;
+  requestReference: string | null;
+  requestStatus: ConsultationStatus | null;
+  caseId: number | null;
+  caseReference: string | null;
+  caseStatus: string | null;
+  reference: string;
+  title: string;
+  status: string;
+  clientId: number | null;
+  clientName: string;
+  lawyerId: number | null;
+  lawyerName: string;
+  legalArea: LegalArea | string | null;
+  legalDomain: string | null;
+  format: string | null;
+  scheduledAt: string | null;
+  priority: string | null;
+  createdAt: string;
+};
+
+export type ConsultationWorkspaceStageCounts = Record<ConsultationWorkspaceStage, number>;
+
+export type ConsultationWorkspaceResponse = {
+  count: number;
+  last_page: number;
+  page_size: number;
+  page: number;
+  next: number | null;
+  previous: number | null;
+  stageCounts: ConsultationWorkspaceStageCounts;
+  results: ConsultationWorkspaceItem[];
+};
+
 export type ConsultationListItem = {
   id: number;
   reference: string;
@@ -87,7 +138,19 @@ export type ConsultationDetail = ConsultationListItem & {
   }>;
   confirmedAt: string | null;
   completedAt: string | null;
+  appointment: {
+    consultationDate: string;
+    format: string;
+    durationMinutes: number | null;
+    address?: string;
+    city?: string;
+    phoneNumber?: string;
+    videoLink?: string;
+  } | null;
   updatedAt: string;
+  /** Staff-only; omitted from portal responses. */
+  consultationCaseId?: number | null;
+  consultationCaseReference?: string | null;
 };
 
 export type ConsultationCreatePayload = {
@@ -109,6 +172,37 @@ export type ConsultationListParams = {
   search?: string;
 };
 
+export type ConsultationWorkspaceParams = {
+  stage?: ConsultationWorkspaceStage | 'all';
+  search?: string;
+  page?: number;
+  page_size?: number;
+};
+
+export type ScheduleConsultationPayload = {
+  consultationDate: string;
+  consultationType: 'PREVENTIVE' | 'REACTIVE' | 'INITIAL' | 'FOLLOW_UP' | 'URGENT';
+  legalDomain: 'FAMILY' | 'CRIMINAL' | 'CORPORATE' | 'LABOR' | 'REAL_ESTATE' | 'OTHER';
+  format: 'IN_PERSON' | 'PHONE' | 'VIDEO';
+  durationMinutes?: number;
+  customLegalDomain?: string;
+  address?: string;
+  city?: string;
+  phoneNumber?: string;
+  videoLink?: string;
+};
+
+export type ScheduleConsultationResponse = {
+  created: boolean;
+  updated: boolean;
+  consultation: ConsultationDetail;
+  consultationCase: {
+    id: number;
+    reference: string;
+    outcome: string;
+  };
+};
+
 export const apiListConsultations = (params?: ConsultationListParams) =>
   axiosInstance.get(BASE, {
     params: {
@@ -122,8 +216,18 @@ export const apiListConsultations = (params?: ConsultationListParams) =>
     },
   });
 
+export const apiListConsultationWorkspace = (params?: ConsultationWorkspaceParams) =>
+  axiosInstance.get<ConsultationWorkspaceResponse>(`${BASE}workspace/`, {
+    params: {
+      stage: params?.stage && params.stage !== 'all' ? params.stage : undefined,
+      search: params?.search || undefined,
+      page: params?.page,
+      page_size: params?.page_size,
+    },
+  });
+
 export const apiGetConsultation = (id: number | string) =>
-  axiosInstance.get(`${BASE}${id}/`);
+  axiosInstance.get<ConsultationDetail>(`${BASE}${id}/`);
 
 export const apiCreateConsultation = (payload: ConsultationCreatePayload) =>
   axiosInstance.post(BASE, payload);
@@ -132,7 +236,12 @@ export const apiAssignConsultationLawyer = (id: number | string, lawyerId: numbe
   axiosInstance.post(`${BASE}${id}/assign/`, { lawyerId });
 
 export const apiConfirmConsultation = (id: number | string) =>
-  axiosInstance.post(`${BASE}${id}/confirm/`, {});
+  axiosInstance.post<ConsultationDetail>(`${BASE}${id}/confirm/`, {});
+
+export const apiScheduleConsultation = (
+  id: number | string,
+  payload: ScheduleConsultationPayload,
+) => axiosInstance.post<ScheduleConsultationResponse>(`${BASE}${id}/schedule/`, payload);
 
 export const apiDeclineConsultation = (id: number | string, reason = '') =>
   axiosInstance.post(`${BASE}${id}/decline/`, { reason });
@@ -159,3 +268,12 @@ export const apiUploadConsultationAttachment = (id: number | string, file: File)
 
 export const apiUpdateConsultationPriority = (id: number | string, priority: string) =>
   axiosInstance.patch(`${BASE}${id}/`, { priority });
+
+export function consultationRequestPath(id: number | string) {
+  return `/dashboard/cases/consultations/requests/${id}`;
+}
+
+export function consultationWorkspaceListPath(stage?: ConsultationWorkspaceStage | 'all') {
+  if (!stage || stage === 'all') return '/dashboard/cases/consultations';
+  return `/dashboard/cases/consultations?stage=${stage}`;
+}

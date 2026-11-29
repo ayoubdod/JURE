@@ -103,6 +103,11 @@ export async function openNotification(navigate: NavigateFunction, n: AppNotific
   const t = String(n.type || '').toUpperCase();
   const actionUrl = rewriteNotificationUrl(n.action_url);
 
+  if (actionUrl?.startsWith('/client') || t.startsWith('CONSULTATION_')) {
+    if (actionUrl) navigate(actionUrl);
+    return;
+  }
+
   if (t.startsWith('TASK_') && n.related_task?.id) {
     navigate(`/dashboard/tasks?task=${n.related_task.id}`);
     return;
@@ -115,7 +120,11 @@ export async function openNotification(navigate: NavigateFunction, n: AppNotific
     navigate(`/dashboard/appointments?appointment=${n.related_appointment.id}`);
     return;
   }
-  if (t.startsWith('CASE_')) {
+  if (t.startsWith('CASE_') || t === 'DOCUMENT_SHARED') {
+    if (actionUrl?.startsWith('/client')) {
+      navigate(actionUrl);
+      return;
+    }
     await openCaseTarget(navigate, n, actionUrl);
     return;
   }

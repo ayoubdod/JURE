@@ -75,7 +75,17 @@ def _client_action_url(consultation: ConsultationRequest) -> str:
 
 
 def _staff_action_url(consultation: ConsultationRequest) -> str:
-    return f"/dashboard/consultations/{consultation.id}"
+    if consultation.consultation_case_id:
+        return f"/dashboard/cases/consultations/case-{consultation.consultation_case_id}"
+    return f"/dashboard/cases/consultations/requests/{consultation.id}"
+
+
+def _subject_title(consultation: ConsultationRequest, fallback: str) -> str:
+    """Notification headline is the consultation subject."""
+    subject = (consultation.subject or "").strip()
+    if subject:
+        return subject[:200]
+    return fallback
 
 
 def _notify_client(consultation: ConsultationRequest, notification_type: str, title: str, message: str) -> None:
@@ -182,7 +192,7 @@ def create_consultation_request(
     )
     _notify_cabinet_admins(
         consultation,
-        title=_("New consultation request"),
+        title=_subject_title(consultation, _("New consultation request")),
         message=_("%(client)s submitted: %(subject)s")
         % {
             "client": client.get_full_name() or client.email,
@@ -192,7 +202,7 @@ def create_consultation_request(
     _notify_client(
         consultation,
         NotificationType.CONSULTATION_SUBMITTED,
-        _("Consultation request submitted"),
+        _subject_title(consultation, _("Consultation request submitted")),
         _("Your request %(ref)s has been sent to your law firm.")
         % {"ref": consultation.reference},
     )
@@ -255,7 +265,7 @@ def change_status(
     _notify_client(
         consultation,
         notif_type,
-        _("Consultation status updated"),
+        _subject_title(consultation, _("Consultation status updated")),
         _("Your request %(ref)s is now: %(status)s.")
         % {"ref": consultation.reference, "status": new_status},
     )
@@ -308,14 +318,14 @@ def assign_lawyer(
     _notify_lawyer(
         consultation,
         NotificationType.CONSULTATION_ASSIGNED,
-        _("Consultation assigned to you"),
+        _subject_title(consultation, _("Consultation assigned to you")),
         _("You have been assigned to %(ref)s — %(subject)s.")
         % {"ref": consultation.reference, "subject": consultation.subject},
     )
     _notify_client(
         consultation,
         NotificationType.CONSULTATION_ASSIGNED,
-        _("A lawyer has been assigned"),
+        _subject_title(consultation, _("A lawyer has been assigned")),
         _("A lawyer has been assigned to your request %(ref)s.")
         % {"ref": consultation.reference},
     )
@@ -369,30 +379,75 @@ def _get_or_create_client_lawyer_conversation(
     return conversation
 
 
+def _lock_consultation(consultation: ConsultationRequest) -> ConsultationRequest:
+    """Lock the request row only. Nullable relations stay off the FOR UPDATE join."""
+    return ConsultationRequest.objects.select_for_update().get(pk=consultation.pk)
+
+
+def _attach_confirmation_chat(consultation: ConsultationRequest, *, actor) -> ConsultationRequest:
+    """Open the client conversation once. Does not create a consultation case."""
+    conversation = _get_or_create_client_lawyer_conversation(
+        client=consultation.client,
+        lawyer=consultation.assigned_lawyer,
+        related_case=consultation.related_case,
+    )
+    if consultation.conversation_id == conversation.id:
+        return consultation
+    consultation.conversation = conversation
+    consultation.save(update_fields=["conversation", "modified"])
+    _add_event(
+        consultation,
+        ConsultationEvent.EventType.CHAT_ACTIVATED,
+        actor=actor,
+        metadata={"conversation_id": conversation.id},
+        client_visible=True,
+    )
+    return consultation
+
+
 @transaction.atomic
 def confirm_consultation(
     consultation: ConsultationRequest,
     *,
     actor,
 ) -> ConsultationRequest:
+    """Confirm the request and open chat. Scheduling a case is a separate step.
+
+    Repeating confirm does not rewrite confirmed_at, emit another event, or
+    create another conversation notification.
+    """
+    consultation = _lock_consultation(consultation)
+
+    if consultation.status == ConsultationRequest.Status.DECLINED:
+        raise ValidationError(_("Cannot confirm a declined consultation."))
+    if consultation.status == ConsultationRequest.Status.COMPLETED:
+        if consultation.conversation_id:
+            return consultation
+        raise ValidationError(_("Cannot confirm a completed consultation."))
+
+    if consultation.status in (
+        ConsultationRequest.Status.CONFIRMED,
+        ConsultationRequest.Status.IN_PROGRESS,
+    ):
+        if consultation.conversation_id:
+            return consultation
+        if not consultation.assigned_lawyer_id:
+            raise ValidationError(_("Assign a lawyer before confirming the consultation."))
+        return _attach_confirmation_chat(consultation, actor=actor)
+
     if not consultation.assigned_lawyer_id:
         raise ValidationError(_("Assign a lawyer before confirming the consultation."))
 
     if consultation.status not in (
         ConsultationRequest.Status.ASSIGNED,
         ConsultationRequest.Status.UNDER_REVIEW,
-        ConsultationRequest.Status.CONFIRMED,
     ):
-        # Allow confirm from UNDER_REVIEW if lawyer already set; otherwise require ASSIGNED path
-        if consultation.status == ConsultationRequest.Status.UNDER_REVIEW and consultation.assigned_lawyer_id:
-            pass
-        elif consultation.status != ConsultationRequest.Status.CONFIRMED:
-            change_status(
-                consultation,
-                ConsultationRequest.Status.ASSIGNED,
-                actor=actor,
-            )
-            consultation.refresh_from_db()
+        change_status(
+            consultation,
+            ConsultationRequest.Status.ASSIGNED,
+            actor=actor,
+        )
+        consultation.refresh_from_db()
 
     old = consultation.status
     conversation = _get_or_create_client_lawyer_conversation(
@@ -402,19 +457,19 @@ def confirm_consultation(
     )
     consultation.conversation = conversation
     consultation.status = ConsultationRequest.Status.CONFIRMED
-    consultation.confirmed_at = timezone.now()
-    consultation.save(
-        update_fields=["conversation", "status", "confirmed_at", "modified"]
-    )
+    update_fields = ["conversation", "status", "modified"]
+    if consultation.confirmed_at is None:
+        consultation.confirmed_at = timezone.now()
+        update_fields.append("confirmed_at")
+    consultation.save(update_fields=update_fields)
 
-    if old != ConsultationRequest.Status.CONFIRMED:
-        _add_event(
-            consultation,
-            ConsultationEvent.EventType.CONFIRMED,
-            actor=actor,
-            metadata={"conversation_id": conversation.id},
-            client_visible=True,
-        )
+    _add_event(
+        consultation,
+        ConsultationEvent.EventType.CONFIRMED,
+        actor=actor,
+        metadata={"conversation_id": conversation.id},
+        client_visible=True,
+    )
     _add_event(
         consultation,
         ConsultationEvent.EventType.CHAT_ACTIVATED,
@@ -430,20 +485,20 @@ def confirm_consultation(
         previous_value={"status": old},
         new_value={
             "status": consultation.status,
-            "conversation_id": conversation.id,
+            "conversation_id": consultation.conversation_id,
         },
     )
     _notify_client(
         consultation,
         NotificationType.CONSULTATION_CONFIRMED,
-        _("Consultation confirmed"),
+        _subject_title(consultation, _("Consultation confirmed")),
         _("Your consultation %(ref)s is confirmed. You can join the conversation.")
         % {"ref": consultation.reference},
     )
     _notify_lawyer(
         consultation,
         NotificationType.CONSULTATION_CONFIRMED,
-        _("Consultation confirmed"),
+        _subject_title(consultation, _("Consultation confirmed")),
         _("Consultation %(ref)s with %(client)s is confirmed.")
         % {
             "ref": consultation.reference,
@@ -513,7 +568,7 @@ def add_comment(
         _notify_client(
             consultation,
             NotificationType.CONSULTATION_COMMENT,
-            _("New update from your law firm"),
+            _subject_title(consultation, _("New update from your law firm")),
             content[:200],
         )
     elif visibility == ConsultationComment.Visibility.CLIENT and is_portal_client(author):
@@ -521,7 +576,7 @@ def add_comment(
             _notify_lawyer(
                 consultation,
                 NotificationType.CONSULTATION_COMMENT,
-                _("Client replied on consultation"),
+                _subject_title(consultation, _("Client replied on consultation")),
                 content[:200],
             )
     return comment

@@ -302,6 +302,13 @@ def resolve_prompt_context(
         from juria.serializers.conversation_serializer import build_case_context
 
         case_context = build_case_context(project.linked_case)
+        # Project jurisdiction is authoritative. Cabinet/matter default (often MA)
+        # must not contradict project.jurisdiction_code in the prompt.
+        if case_context is not None:
+            case_context = {
+                **case_context,
+                "jurisdiction": JURISDICTION_LABELS.get(jurisdiction, jurisdiction),
+            }
 
     inventory = _case_document_readiness_inventory(project)
     retrieved_block = _build_retrieved_block(hits, inventory=inventory)

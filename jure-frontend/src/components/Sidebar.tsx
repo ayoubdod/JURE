@@ -18,7 +18,7 @@ import {
   BookOpen,
   StickyNote,
   ChevronLeft,
-  Scale,
+  MessagesSquare,
   Sparkles,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router';
@@ -127,8 +127,7 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
   const { open: mobileNavOpen, setOpen: setMobileNavOpen, close: closeMobileNav } = useMobileNav();
   const flyoutSide = isRTL ? 'left' : 'right';
 
-  const recentMessages = chatStore.notifications.filter((m) => m.is_message);
-  const unreadMessagesCount = recentMessages.filter((m) => m.unread).length;
+  const unreadMessagesCount = chatStore.unreadTotal ?? 0;
   const railExpanded = expanded;
   const subscriptionActive = location.pathname.startsWith('/dashboard/subscription');
 
@@ -138,10 +137,10 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
       { id: 'team', icon: Users, label: t.sidebar.team, path: '/dashboard/team', badge: null },
       { id: 'clients', icon: UserCheck, label: t.sidebar.clients, path: '/dashboard/clients', badge: null },
       {
-        id: 'consultation-requests',
-        icon: Scale,
-        label: t.clientPortal.admin.navLabel,
-        path: '/dashboard/consultations',
+        id: 'consultations',
+        icon: MessagesSquare,
+        label: t.sidebar.consultation,
+        path: '/dashboard/cases/consultations',
         badge: null,
       },
       {
@@ -151,7 +150,6 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
         path: '/dashboard/cases',
         badge: null,
         children: [
-          { id: 'cases-consultation', label: t.sidebar.consultation, path: '/dashboard/cases/consultations' },
           { id: 'cases-litigation', label: t.sidebar.litigation, path: '/dashboard/cases/litigation' },
           { id: 'cases-administrative', label: t.sidebar.administrative, path: '/dashboard/cases/administrative' },
         ],
@@ -209,8 +207,6 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
   }, [t, financeAuthorized]);
 
   const isCasesChildPath = (path: string) =>
-    path.startsWith('/dashboard/cases/consultation') ||
-    path.startsWith('/dashboard/cases/consultations') ||
     path.startsWith('/dashboard/cases/litigation') ||
     path.startsWith('/dashboard/cases/administrative');
 
@@ -280,6 +276,9 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
     }
     if (path === '/dashboard/cases') {
       return location.pathname === '/dashboard/cases' || location.pathname === '/dashboard/cases/';
+    }
+    if (path === '/dashboard/cases/consultations') {
+      return location.pathname.startsWith('/dashboard/cases/consultations');
     }
     if (path === '/dashboard/conversations') {
       return (

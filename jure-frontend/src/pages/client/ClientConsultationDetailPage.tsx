@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useAppTranslation } from '@/i18n';
+import { formatDateTime, useAppTranslation } from '@/i18n';
 import {
   apiAddConsultationComment,
   apiGetConsultation,
+  apiUploadConsultationAttachment,
   type ConsultationDetail,
   type ConsultationStatus,
 } from '@/services/consultations/api';
@@ -16,7 +17,7 @@ import { fetchAuthenticatedMediaBlob } from '@/lib/authenticatedMedia';
 
 const ClientConsultationDetailPage = () => {
   const { consultationId } = useParams();
-  const { t } = useAppTranslation();
+  const { t, tf, lang } = useAppTranslation();
   const cp = t.clientPortal;
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -25,6 +26,7 @@ const ClientConsultationDetailPage = () => {
   const [error, setError] = useState(false);
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const reload = () => {
     if (!consultationId) return;
@@ -52,6 +54,19 @@ const ClientConsultationDetailPage = () => {
     }
   };
 
+  const uploadDocument = async (file: File | null) => {
+    if (!consultationId || !file) return;
+    setUploading(true);
+    try {
+      await apiUploadConsultationAttachment(consultationId, file);
+      await reload();
+    } catch {
+      toast({ title: cp.errors.submitFailed, variant: 'destructive' });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const downloadAttachment = async (url: string, name: string) => {
     try {
       const blob = await fetchAuthenticatedMediaBlob(url);
@@ -74,6 +89,11 @@ const ClientConsultationDetailPage = () => {
   }
 
   const chatReady = Boolean(data.chatAvailable && data.conversationId);
+  const appointment = data.appointment;
+  const place = [appointment?.address, appointment?.city].filter(Boolean).join(', ');
+  const needsInfo = data.status === 'NEEDS_INFORMATION';
+  const statusKey = appointment ? 'SCHEDULED' : data.status;
+  const statusForBadge = (appointment ? 'CONFIRMED' : data.status) as ConsultationStatus;
 
   return (
     <div className="space-y-8">
@@ -90,11 +110,35 @@ const ClientConsultationDetailPage = () => {
           </div>
           <ConsultationStatusBadge
             quiet
-            status={data.status as ConsultationStatus}
-            label={cp.status[data.status] || data.status}
+            status={statusForBadge}
+            label={cp.status[statusKey] || data.status}
           />
         </div>
       </div>
+
+      {needsInfo ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-5 dark:border-amber-900 dark:bg-amber-950/40">
+          <p className="font-medium text-amber-950 dark:text-amber-100">{cp.detail.needsInfoTitle}</p>
+          <p className="mt-1 text-sm text-amber-900/80 dark:text-amber-200/80">
+            {cp.detail.needsInfoBody}
+          </p>
+          <div className="mt-4">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-[#64499D]">
+              <input
+                type="file"
+                className="sr-only"
+                disabled={uploading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  e.target.value = '';
+                  void uploadDocument(file);
+                }}
+              />
+              {uploading ? cp.detail.uploading : cp.detail.uploadDocuments}
+            </label>
+          </div>
+        </div>
+      ) : null}
 
       {data.status === 'CONFIRMED' && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
@@ -116,6 +160,63 @@ const ClientConsultationDetailPage = () => {
           )}
         </div>
       )}
+
+      {appointment ? (
+        <section className="rounded-xl border border-[#64499D]/20 bg-[#F7F4FF] p-5 dark:border-jure-800 dark:bg-jure-950/40">
+          <h2 className="text-lg font-medium text-[#2F2450] dark:text-slate-100">
+            {cp.detail.appointmentTitle}
+          </h2>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs uppercase text-slate-400">{cp.detail.when}</dt>
+              <dd className="mt-1 text-sm font-medium">
+                {formatDateTime(appointment.consultationDate, lang)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase text-slate-400">{cp.form.format}</dt>
+              <dd className="mt-1 text-sm">
+                {cp.formats[appointment.format] || appointment.format || '—'}
+              </dd>
+            </div>
+            {appointment.durationMinutes ? (
+              <div>
+                <dt className="text-xs uppercase text-slate-400">{cp.detail.duration}</dt>
+                <dd className="mt-1 text-sm">
+                  {tf(cp.detail.durationMinutes, { count: String(appointment.durationMinutes) })}
+                </dd>
+              </div>
+            ) : null}
+            {place ? (
+              <div>
+                <dt className="text-xs uppercase text-slate-400">{cp.detail.place}</dt>
+                <dd className="mt-1 text-sm">{place}</dd>
+              </div>
+            ) : null}
+            {appointment.phoneNumber ? (
+              <div>
+                <dt className="text-xs uppercase text-slate-400">{cp.profile.phone}</dt>
+                <dd className="mt-1 text-sm">{appointment.phoneNumber}</dd>
+              </div>
+            ) : null}
+            {appointment.videoLink ? (
+              <div className="sm:col-span-2">
+                <dt className="text-xs uppercase text-slate-400">{cp.detail.videoLink}</dt>
+                <dd className="mt-1">
+                  <a
+                    href={appointment.videoLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-medium text-[#64499D] hover:underline"
+                  >
+                    {cp.detail.joinVideo}
+                  </a>
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        </section>
+      ) : null}
 
       <section className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-900">
         <div>

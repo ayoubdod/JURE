@@ -89,8 +89,19 @@ const ClientMessagesPage = lazyRoute(() => import("./pages/client/ClientMessages
 const ClientDocumentsPage = lazyRoute(() => import("./pages/client/ClientDocumentsPage"));
 const ClientNotificationsPage = lazyRoute(() => import("./pages/client/ClientNotificationsPage"));
 const ClientProfilePage = lazyRoute(() => import("./pages/client/ClientProfilePage"));
-const AdminConsultationsPage = lazyRoute(() => import("./pages/consultations/AdminConsultationsPage"));
-const AdminConsultationDetailPage = lazyRoute(() => import("./pages/consultations/AdminConsultationDetailPage"));
+const ConsultationRequestWorkspacePage = lazyRoute(
+  () => import("./pages/consultations/ConsultationRequestWorkspacePage"),
+);
+const LegacyConsultationsListRedirect = lazyRoute(() =>
+  import("./pages/consultations/LegacyConsultationsRedirect").then((m) => ({
+    default: m.LegacyConsultationsListRedirect,
+  })),
+);
+const LegacyConsultationDetailRedirect = lazyRoute(() =>
+  import("./pages/consultations/LegacyConsultationsRedirect").then((m) => ({
+    default: m.LegacyConsultationDetailRedirect,
+  })),
+);
 
 /** Public marketing page: no auth required, lazy-loaded. */
 const pub = (element: ReactNode) => (
@@ -246,6 +257,10 @@ const router = createBrowserRouter([
         element: app(<ConsultationsWorkspace />),
       },
       {
+        path: "cases/consultations/requests/:requestId",
+        element: app(<ConsultationRequestWorkspacePage />),
+      },
+      {
         path: "cases/consultations/:caseSlug",
         element: app(<CaseWorkspacePage />),
       },
@@ -310,8 +325,8 @@ const router = createBrowserRouter([
       { path: "messages", element: app(<Conversations />) },
       { path: "notifications", element: app(<NotificationsPage />) },
       { path: "help", element: <Navigate to="/dashboard/support" replace /> },
-      { path: "consultations", element: app(<AdminConsultationsPage />) },
-      { path: "consultations/:id", element: app(<AdminConsultationDetailPage />) },
+      { path: "consultations", element: app(<LegacyConsultationsListRedirect />) },
+      { path: "consultations/:id", element: app(<LegacyConsultationDetailRedirect />) },
     ],
   },
 

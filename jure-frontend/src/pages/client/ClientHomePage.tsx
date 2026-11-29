@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { AlertCircle, MessageSquare, Scale } from 'lucide-react';
-import { useAppTranslation, formatDate } from '@/i18n';
+import { useAppTranslation, formatDate, formatDateTime } from '@/i18n';
 import { apiGetPortalDashboard, type PortalDashboard } from '@/services/portal/api';
 import type { ConsultationListItem } from '@/services/consultations/api';
 import { Button } from '@/components/ui/button';
@@ -80,11 +80,28 @@ const ClientHomePage = () => {
         cta: cp.home.readMessages,
       });
     }
+    for (const appt of data.upcomingAppointments ?? []) {
+      if (items.length >= 4) break;
+      items.push({
+        id: `appt-${appt.consultationId}`,
+        kind: 'counsel',
+        text: tf(cp.home.appointmentScheduled, {
+          subject: appt.subject,
+          when: formatDateTime(appt.consultationDate, lang),
+        }),
+        href: `/client/consultations/${appt.consultationId}`,
+        cta: cp.home.viewAppointment,
+      });
+    }
     for (const item of consultations) {
       if (item.status !== 'CONFIRMED' && item.status !== 'ASSIGNED') continue;
-      if (items.length >= 3) break;
+      if (items.length >= 4) break;
       const lawyer = item.assignedLawyerName?.trim();
       if (item.status === 'ASSIGNED' && !lawyer) continue;
+      const alreadyScheduled = (data.upcomingAppointments ?? []).some(
+        (a) => a.consultationId === item.id,
+      );
+      if (item.status === 'CONFIRMED' && alreadyScheduled) continue;
       const text =
         item.status === 'CONFIRMED'
           ? lawyer
@@ -99,8 +116,8 @@ const ClientHomePage = () => {
         cta: item.chatAvailable ? cp.home.readMessages : cp.home.openRequest,
       });
     }
-    return items.slice(0, 3);
-  }, [consultations, cp.home, data, tf]);
+    return items.slice(0, 4);
+  }, [consultations, cp.home, data, lang, tf]);
 
   if (loading) {
     return (
@@ -139,6 +156,11 @@ const ClientHomePage = () => {
           {tf(cp.home.greeting, { name: data.clientName })}
         </h1>
         <p className={cn('mt-1.5 max-w-2xl text-[14px] leading-relaxed', MUTED)}>{cp.home.subtitle}</p>
+        {data.firmName ? (
+          <p className={cn('mt-1 text-[13px] font-medium', INK)}>
+            {tf(cp.home.firmLine, { firm: data.firmName })}
+          </p>
+        ) : null}
       </header>
 
       <section aria-labelledby="client-attention-heading">
@@ -263,6 +285,46 @@ const ClientHomePage = () => {
                 item={item}
                 statusLabel={cp.status[item.status] || item.status}
               />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="client-notifications-heading">
+        <SectionTitle
+          id="client-notifications-heading"
+          title={cp.home.recentNotifications}
+          to="/client/notifications"
+          action={cp.common.viewAll}
+        />
+        {(data.recentNotifications ?? []).length === 0 ? (
+          <EmptyLine title={cp.notifications.title} body={cp.notifications.subtitle} />
+        ) : (
+          <ul className={cn('mt-3 border-t', HAIRLINE)}>
+            {data.recentNotifications.map((n) => (
+              <li key={n.id}>
+                <Link
+                  to={n.actionUrl || '/client/notifications'}
+                  className={cn('block px-1 py-3.5 sm:px-2', ROW)}
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span
+                        className={cn(
+                          'block truncate text-[15px]',
+                          n.isRead ? 'font-medium text-[#0F172A] dark:text-slate-100' : 'font-semibold text-[#2F2450] dark:text-slate-50',
+                        )}
+                      >
+                        {n.title}
+                      </span>
+                      <span className={cn('mt-1 block line-clamp-2 text-[13px]', MUTED)}>{n.message}</span>
+                    </span>
+                    <span className={cn('shrink-0 text-[12px]', MUTED)}>
+                      {formatDate(n.createdAt, lang, { month: 'short', day: 'numeric' })}
+                    </span>
+                  </span>
+                </Link>
+              </li>
             ))}
           </ul>
         )}

@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import type { NotificationFilterId } from '@/types/notification';
 import { useAppTranslation } from '@/i18n';
+import useUserStore from '@/stores/userStore';
+import { isPortalClient } from '@/utils/portalAuth';
 
 export interface NotificationFiltersProps {
   value: NotificationFilterId;
@@ -18,28 +20,41 @@ export function NotificationFilters({
 }: NotificationFiltersProps) {
   const { t } = useAppTranslation();
   const f = t.notifications.filters;
+  const portalClient = isPortalClient(useUserStore((s) => s.user));
 
   const primary = useMemo(
     () =>
-      [
-        { id: 'all' as const, label: f.all },
-        { id: 'unread' as const, label: f.unread },
-        { id: 'cases' as const, label: f.cases },
-        { id: 'messages' as const, label: f.messages },
-      ],
-    [f.all, f.unread, f.cases, f.messages]
+      portalClient
+        ? [
+            { id: 'all' as const, label: f.all },
+            { id: 'unread' as const, label: f.unread },
+            { id: 'consultations' as const, label: f.consultations },
+            { id: 'cases' as const, label: f.cases },
+          ]
+        : [
+            { id: 'all' as const, label: f.all },
+            { id: 'unread' as const, label: f.unread },
+            { id: 'cases' as const, label: f.cases },
+            { id: 'messages' as const, label: f.messages },
+          ],
+    [f.all, f.unread, f.cases, f.messages, f.consultations, portalClient]
   );
 
   const more = useMemo(
     () =>
-      [
-        { id: 'tasks' as const, label: f.tasks },
-        { id: 'appointments' as const, label: f.appointments },
-        { id: 'finance' as const, label: f.finance },
-        { id: 'team' as const, label: f.team },
-        { id: 'urgent' as const, label: f.urgent },
-      ],
-    [f.tasks, f.appointments, f.finance, f.team, f.urgent]
+      portalClient
+        ? [
+            { id: 'messages' as const, label: f.messages },
+            { id: 'documents' as const, label: f.documents },
+          ]
+        : [
+            { id: 'tasks' as const, label: f.tasks },
+            { id: 'appointments' as const, label: f.appointments },
+            { id: 'finance' as const, label: f.finance },
+            { id: 'team' as const, label: f.team },
+            { id: 'urgent' as const, label: f.urgent },
+          ],
+    [f.tasks, f.appointments, f.finance, f.team, f.urgent, f.messages, f.documents, portalClient]
   );
 
   const items = useMemo(

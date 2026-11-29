@@ -5,7 +5,7 @@ from django.core.cache import cache
 from django.db.models.signals import m2m_changed, post_save, pre_save
 from django.dispatch import receiver
 
-from cases.models import Case
+from cases.models import Case, CaseAttachment
 from finance.models import Payment
 from notifications.constants import NotificationPriority, NotificationType
 from notifications.services.notification_service import (
@@ -18,6 +18,7 @@ from notifications.utils.urls import (
     appointment_action_url,
     appointment_client_action_url,
     case_action_url,
+    case_client_action_url,
     finance_action_url,
     profile_action_url,
     task_action_url,
@@ -214,22 +215,38 @@ def on_case_saved(sender, instance: Case, created, **kwargs):
             )
 
         recipients = case_assigned_user_ids(instance)
-        if not recipients:
-            return
 
         if prev.get("status") != instance.status:
-            create_bulk_notifications(
-                recipients,
-                notification_type=NotificationType.CASE_STATUS_UPDATED,
-                title=f"Statut du dossier #{instance.reference} modifié",
-                message=(
-                    f'Le dossier "{instance.title}" est passé au statut '
-                    f"{instance.get_status_display()}."
-                ),
-                priority=NotificationPriority.HIGH,
-                related_case_id=instance.id,
-                action_url=case_action_url(instance),
-            )
+            if recipients:
+                create_bulk_notifications(
+                    recipients,
+                    notification_type=NotificationType.CASE_STATUS_UPDATED,
+                    title=f"Statut du dossier #{instance.reference} modifié",
+                    message=(
+                        f'Le dossier "{instance.title}" est passé au statut '
+                        f"{instance.get_status_display()}."
+                    ),
+                    priority=NotificationPriority.HIGH,
+                    related_case_id=instance.id,
+                    action_url=case_action_url(instance),
+                )
+            client_id = getattr(instance, "client_id", None)
+            if client_id and client_id not in recipients:
+                create_notification(
+                    recipient_id=client_id,
+                    notification_type=NotificationType.CASE_STATUS_UPDATED,
+                    title=instance.title[:200],
+                    message=(
+                        f'Le statut de votre dossier #{instance.reference} est maintenant : '
+                        f"{instance.get_status_display()}."
+                    ),
+                    priority=NotificationPriority.HIGH,
+                    related_case_id=instance.id,
+                    action_url=case_client_action_url(instance),
+                )
+            return
+
+        if not recipients:
             return
 
         assignment_only = (
@@ -567,6 +584,46 @@ def on_invitation_token_saved(sender, instance: PasswordSetupToken, created, **k
                 )
     except Exception:
         logger.exception("on_invitation_token_saved notification failed")
+
+
+# ── Case attachments shared with the client portal ───────────────────────
+
+
+@receiver(pre_save, sender=CaseAttachment)
+def _case_attachment_pre_save(sender, instance, **kwargs):
+    if not instance.pk:
+        instance._notify_prev_visible = False
+        return
+    try:
+        old = CaseAttachment.objects.only("client_visible").get(pk=instance.pk)
+        instance._notify_prev_visible = bool(old.client_visible)
+    except CaseAttachment.DoesNotExist:
+        instance._notify_prev_visible = False
+
+
+@receiver(post_save, sender=CaseAttachment)
+def on_case_attachment_shared(sender, instance: CaseAttachment, created, **kwargs):
+    try:
+        was_visible = bool(getattr(instance, "_notify_prev_visible", False))
+        now_visible = bool(instance.client_visible)
+        if not now_visible or was_visible:
+            return
+        case = instance.case
+        client_id = getattr(case, "client_id", None)
+        if not client_id:
+            return
+        create_notification(
+            recipient_id=client_id,
+            notification_type=NotificationType.DOCUMENT_SHARED,
+            title=case.title[:200],
+            message=f'Un document a été partagé sur votre dossier #{case.reference} : {instance.display_name()}.',
+            priority=NotificationPriority.MEDIUM,
+            related_case_id=case.id,
+            action_url=case_client_action_url(case),
+            send_email=True,
+        )
+    except Exception:
+        logger.exception("on_case_attachment_shared notification failed")
 
 
 # ── Payment ──────────────────────────────────────────────────────────────

@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { cookieCopyAr, cookieCopyEn, cookieCopyFr } from "@/i18n/messages/cookies";
 import { analyticsBufferSize, clearAnalyticsProvider, discardAnalyticsBuffer, track } from "@/lib/analytics";
 import {
+  resolveDecision,
+  writeBodyFromLocal,
+  type LocalConsent,
+} from "./local";
+import {
   analyticsMayLoad,
   bannerRequired,
   optionalSelection,
@@ -99,5 +104,19 @@ describe("cookie consent rules", () => {
     const keys = (value: object) => Object.keys(value).sort();
     expect(keys(cookieCopyFr)).toEqual(keys(cookieCopyEn));
     expect(keys(cookieCopyAr)).toEqual(keys(cookieCopyEn));
+  });
+
+  it("falls back to a same-policy local mirror when the API cookie is missing", () => {
+    const local: LocalConsent = {
+      action: "accept_all",
+      functional: true,
+      analytics: true,
+      policy_version: "1.0",
+    };
+    expect(resolveDecision(null, "1.0", local)?.action).toBe("accept_all");
+    expect(bannerRequired(resolveDecision(null, "1.0", local))).toBe(false);
+    expect(resolveDecision(null, "2.0", local)).toBeNull();
+    expect(resolveDecision({ ...granted, stale: true }, "2.0", local)?.stale).toBe(true);
+    expect(writeBodyFromLocal(local)).toEqual({ action: "accept_all" });
   });
 });

@@ -30,7 +30,9 @@ import LogoLoading from '@/components/common/LogoLoading';
 import JureLogo from '@/components/common/JureLogo';
 import LangSwitcher from '@/components/common/LangSwitcher';
 import LogoutModal, { type LogoutModalRef } from '@/components/layout/LogoutModal';
-import { NotificationProvider, useNotifications } from '@/context/NotificationContext';
+import { NotificationProvider } from '@/context/NotificationContext';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { NotificationToastStack } from '@/components/notifications/NotificationToastStack';
 import { useTheme } from '@/hooks/useTheme';
 
 const NAV = [
@@ -81,7 +83,6 @@ const ClientShell = () => {
   const { t, dir } = useAppTranslation();
   const location = useLocation();
   const { themeChoice, setTheme } = useTheme();
-  const { unreadCount } = useNotifications();
   const logoutModalRef = useRef<LogoutModalRef>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const cp = t.clientPortal;
@@ -91,6 +92,7 @@ const ClientShell = () => {
   }, [location.pathname]);
 
   const labels = cp.nav;
+  const isMessages = location.pathname.startsWith('/client/messages');
 
   const NavItems = ({ onNavigate }: { onNavigate?: () => void }) => (
     <nav className="flex flex-col gap-0.5" aria-label={labels.aria}>
@@ -126,7 +128,7 @@ const ClientShell = () => {
       <Helmet>
         <title>{cp.title} | JURE</title>
       </Helmet>
-      <div className="min-h-screen bg-background text-foreground">
+      <div className="min-h-screen bg-background text-foreground" dir={dir}>
         <aside className="fixed start-0 top-0 z-30 hidden h-full w-56 flex-col border-e border-border bg-background lg:flex">
           <div className="flex h-14 shrink-0 items-center px-4">
             <Link to="/client" aria-label="JURE">
@@ -139,7 +141,12 @@ const ClientShell = () => {
           <div className="shrink-0 border-t border-border p-3">{requestAction}</div>
         </aside>
 
-        <div className="flex min-h-screen min-w-0 flex-col lg:ms-56">
+        <div
+          className={cn(
+            'flex min-w-0 flex-col lg:ms-56',
+            isMessages ? 'h-dvh overflow-hidden' : 'min-h-screen',
+          )}
+        >
           <header className="sticky top-0 z-40 border-b border-border bg-background px-3 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] sm:px-4 sm:py-2 lg:px-6">
             <div className="flex min-h-10 items-center justify-between gap-2 sm:h-12">
               <div className="flex min-w-0 items-center gap-2">
@@ -172,26 +179,7 @@ const ClientShell = () => {
                   {themeChoice === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
                 </Button>
                 <LangSwitcher menuAlign="end" />
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="icon"
-                  className="relative h-8 w-8 text-muted-foreground hover:text-foreground"
-                >
-                  <Link
-                    to="/client/notifications"
-                    aria-label={
-                      unreadCount > 0
-                        ? `${labels.notifications} (${unreadCount})`
-                        : labels.notifications
-                    }
-                  >
-                    <Bell size={16} strokeWidth={1.75} />
-                    {unreadCount > 0 ? (
-                      <span className="absolute end-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#64499D]" />
-                    ) : null}
-                  </Link>
-                </Button>
+                <NotificationBell viewAllTo="/client/notifications" showModeMenu={false} />
                 <Button
                   asChild
                   variant="ghost"
@@ -220,7 +208,14 @@ const ClientShell = () => {
             </div>
           </header>
 
-          <main className="w-full flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <NotificationToastStack />
+
+          <main
+            className={cn(
+              'w-full flex-1',
+              isMessages ? 'min-h-0 overflow-hidden' : 'px-4 py-6 sm:px-6 sm:py-8 lg:px-8',
+            )}
+          >
             <Outlet />
           </main>
         </div>
