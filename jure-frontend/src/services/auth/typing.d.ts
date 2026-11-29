@@ -28,6 +28,8 @@ declare namespace API {
         role?: Role
         permissions?: Permission[]
         is_platform_admin?: boolean
+        /** False for portal clients belonging to a cabinet */
+        is_cabinet_member?: boolean
         /** Present on some nested chat / membership payloads */
         full_name?: string
         pk?: number
@@ -116,9 +118,14 @@ declare namespace API {
         team_size: string
         website?: string
 
-        // Consent - Step 5
+        // Consent - Step 6
         accept_terms: boolean
         accept_data_processing: boolean
+
+        subscription?: {
+            plan_code: string
+            billing_cycle: 'monthly' | 'annual'
+        }
     }
 
     type ResetPasswordForm = {

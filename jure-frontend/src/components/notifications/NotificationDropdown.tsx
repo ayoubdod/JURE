@@ -9,6 +9,8 @@ import { NotificationPreferences } from '@/components/notifications/Notification
 import ModeMenu from '@/components/header/ModeMenu';
 import { cn } from '@/lib/utils';
 import { useAppTranslation, intlLocale } from '@/i18n';
+import useUserStore from '@/stores/userStore';
+import { isPortalClient } from '@/utils/portalAuth';
 
 const PIN_KEY = 'jure.activity.pins';
 
@@ -30,9 +32,16 @@ function savePins(pins: Set<string>) {
 export interface NotificationDropdownProps {
   phase: 'in' | 'out';
   onRequestClose?: () => void;
+  viewAllTo?: string;
+  showModeMenu?: boolean;
 }
 
-export function NotificationDropdown({ phase, onRequestClose }: NotificationDropdownProps) {
+export function NotificationDropdown({
+  phase,
+  onRequestClose,
+  viewAllTo = '/dashboard/notifications',
+  showModeMenu = true,
+}: NotificationDropdownProps) {
   const {
     notifications,
     unreadCount,
@@ -48,6 +57,7 @@ export function NotificationDropdown({ phase, onRequestClose }: NotificationDrop
   } = useNotifications();
 
   const { t, tf, lang } = useAppTranslation();
+  const portalClient = isPortalClient(useUserStore((s) => s.user));
   const navigate = useNavigate();
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [pins, setPins] = useState<Set<string>>(() => loadPins());
@@ -151,9 +161,11 @@ export function NotificationDropdown({ phase, onRequestClose }: NotificationDrop
             </div>
           </div>
           <div className="mt-3 space-y-2">
-            <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-1 py-0.5 dark:border-slate-800 dark:bg-slate-900/50">
-              <ModeMenu variant="inline" />
-            </div>
+            {showModeMenu ? (
+              <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-1 py-0.5 dark:border-slate-800 dark:bg-slate-900/50">
+                <ModeMenu variant="inline" />
+              </div>
+            ) : null}
             <NotificationFilters variant="dropdown" value={activeFilter} onChange={setActiveFilter} />
           </div>
         </div>
@@ -168,7 +180,11 @@ export function NotificationDropdown({ phase, onRequestClose }: NotificationDrop
               </div>
               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">{t.notifications.emptyTitle}</p>
               <p className="mt-1 max-w-[220px] text-xs text-slate-500">
-                {activeFilter === 'unread' ? t.notifications.emptyUnread : t.notifications.emptyHint}
+                {activeFilter === 'unread'
+                  ? t.notifications.emptyUnread
+                  : portalClient
+                    ? t.notifications.emptyHintPortal
+                    : t.notifications.emptyHint}
               </p>
             </div>
           ) : (
@@ -223,7 +239,7 @@ export function NotificationDropdown({ phase, onRequestClose }: NotificationDrop
             className="text-sm font-medium text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
             onClick={() => {
               close();
-              navigate('/dashboard/notifications');
+              navigate(viewAllTo);
             }}
           >
             {t.notifications.viewAll}

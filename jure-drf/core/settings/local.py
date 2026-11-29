@@ -22,6 +22,11 @@ CORS_ALLOWED_ORIGINS = build_cors_origins(  # noqa: F405
 )
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
+# Vite (e.g. :5173/:8080) and the API (:8000) are different origins. Lax cookies
+# are not sent on credentialed XHR, so anonymous consent looked like a first visit
+# on every reload. SameSite=None + Secure works for http://localhost in Chromium.
+COOKIE_CONSENT_SAMESITE = "None"
+
 INTERNAL_IPS = ["127.0.0.1"]
 
 USE_INMEMORY_CHANNEL_LAYER = True
@@ -35,6 +40,3 @@ INSTALLED_APPS += [  # noqa: F405
 MIDDLEWARE += [  # noqa: F405
     "debug_toolbar.middleware.DebugToolbarMiddleware",
 ]
-
-# Diagnostics endpoint is staging/production only.
-ENABLE_DEPLOYMENT_DEBUG = False

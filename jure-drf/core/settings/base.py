@@ -29,13 +29,15 @@ env = environ.Env(
     DEBUG=(bool, False),
     USE_INMEMORY_CHANNEL_LAYER=(bool, True),
     JURIA_ENABLED=(bool, False),
-    ENABLE_DEPLOYMENT_DEBUG=(bool, False),
+    JURE_BILLING_WEBHOOK_SECRET=(str, ""),
 )
 
-SECRET_KEY = env.str(
-    "SECRET_KEY",
-    default="django-insecure-w@te8c71m(f*r_yluy9t$)x9bt#@cx9w(0tx=rd(hm1=33ct(w",
-)
+DEBUG = env.bool("DEBUG", default=False)
+
+# Local/dev may use a disposable default. Staging/production MUST set SECRET_KEY
+# (see staging.py and docker-entrypoint.sh). Never reuse a committed key in prod.
+_SECRET_KEY_DEFAULT = "django-insecure-local-dev-only-change-me"
+SECRET_KEY = env.str("SECRET_KEY", default=_SECRET_KEY_DEFAULT)
 
 COMPANY_NAME = env.str("COMPANY_NAME", default="Jure")
 FRONTEND_BASE_URL = env.str("FRONTEND_BASE_URL", default="http://localhost:3000")
@@ -127,9 +129,12 @@ INSTALLED_APPS = [
     "finance",
     "notifications",
     "juria",
+    "privacy",
+    "cookie_consent",
     "legal_deadlines",
     "conflict_checks",
     "research_notes",
+    "consultations",
 ]
 
 SITE_ID = 1
@@ -146,6 +151,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "subscriptions.middleware.SubscriptionWriteGuardMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
@@ -216,7 +222,11 @@ REST_AUTH = {
     "PASSWORD_RESET_SERIALIZER": "users.serializers.PasswordResetSerializer",
     "PASSWORD_RESET_CONFIRM_SERIALIZER": "users.serializers.PasswordResetConfirmSerializer",
     "JWT_TOKEN_CLAIMS_SERIALIZER": "users.tokens.SessionTokenObtainPairSerializer",
-    "JWT_AUTH_HTTPONLY": False,
+    "JWT_AUTH_COOKIE": "jure-access",
+    "JWT_AUTH_REFRESH_COOKIE": "jure-refresh",
+    "JWT_AUTH_HTTPONLY": True,
+    "JWT_AUTH_SAMESITE": "Lax",
+    "JWT_AUTH_SECURE": not DEBUG,
     "OLD_PASSWORD_FIELD_ENABLED": True,
     "LOGOUT_ON_PASSWORD_CHANGE": True,
 }
@@ -231,11 +241,18 @@ REST_USE_JWT = True
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.DjangoModelPermissionsOrAnonReadOnly",
+        "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "users.authentication.SessionJWTCookieAuthentication",
     ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "60/minute",
+        "user": "600/minute",
+        "auth_burst": "5/minute",
+        "landing_inquiry": "8/hour",
+        "cookie_consent": "30/minute",
+    },
     "DEFAULT_PARSER_CLASSES": [
         "rest_framework.parsers.MultiPartParser",
         "rest_framework.parsers.FormParser",
@@ -255,6 +272,8 @@ SPECTACULAR_SETTINGS = {
 # Internationalization
 # --------------------------------------------------------------------------------------
 LANGUAGE_CODE = "en-us"
+# Store and compare datetimes in UTC. API clients must send timezone-aware
+# datetimes (ISO-8601 with offset/Z); naive local times are ambiguous.
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_L10N = True
@@ -380,6 +399,8 @@ CONTACT_INBOX = env.str("CONTACT_INBOX", default="contact@jure.ma")
 # --------------------------------------------------------------------------------------
 REDIS_URL = env.str("REDIS_URL", default="redis://127.0.0.1:6379/0")
 USE_INMEMORY_CHANNEL_LAYER = env.bool("USE_INMEMORY_CHANNEL_LAYER", default=True)
+# P3.5: short-lived overview payload cache (seconds). 0 disables.
+DASHBOARD_OVERVIEW_CACHE_TTL = env.int("DASHBOARD_OVERVIEW_CACHE_TTL", default=30)
 
 if USE_INMEMORY_CHANNEL_LAYER:
     CHANNEL_LAYERS = {
@@ -421,9 +442,72 @@ JURIA_API_KEY = env.str("JURIA_API_KEY", default="")
 JURIA_MAX_TOKENS = env.int("JURIA_MAX_TOKENS", default=4000)
 JURIA_TIMEOUT_SECONDS = env.int("JURIA_TIMEOUT_SECONDS", default=90)
 JURIA_ENABLED = env.bool("JURIA_ENABLED", default=False)
+JURE_BILLING_WEBHOOK_SECRET = env.str("JURE_BILLING_WEBHOOK_SECRET", default="")
 DEEPSEEK_API_URL = env.str("DEEPSEEK_API_URL", default="https://api.deepseek.com").rstrip("/")
 DEEPSEEK_API_KEY = env.str("DEEPSEEK_API_KEY", default="")
 DEEPSEEK_MODEL = env.str("DEEPSEEK_MODEL", default="deepseek-chat")
+
+# --------------------------------------------------------------------------------------
+# Privacy Gateway (JURIA AI egress)
+# --------------------------------------------------------------------------------------
+# Base64-encoded 32-byte AES-256-GCM key for PseudonymMapping encryption.
+PRIVACY_MAPPING_KEY = env.str("PRIVACY_MAPPING_KEY", default="")
+PRIVACY_DEFAULT_MODE = env.str("PRIVACY_DEFAULT_MODE", default="PSEUDONYMIZED").strip().upper()
+# Phase 4 stub — set True only when private/on-prem AI is wired.
+PRIVACY_PRIVATE_AI_CONFIGURED = env.bool("PRIVACY_PRIVATE_AI_CONFIGURED", default=False)
+# When True, _deepseek_chat / _juria_post refuse calls without a Privacy Gateway egress ticket.
+PRIVACY_ENFORCE_EGRESS_TICKET = env.bool("PRIVACY_ENFORCE_EGRESS_TICKET", default=True)
+
+# --------------------------------------------------------------------------------------
+# Cookie consent
+# --------------------------------------------------------------------------------------
+# Bump COOKIE_CONSENT_POLICY_VERSION when the published cookie policy changes.
+# Optional categories granted under an older version are treated as stale.
+COOKIE_CONSENT_POLICY_VERSION = env.str("COOKIE_CONSENT_POLICY_VERSION", default="1.0")
+COOKIE_CONSENT_COOKIE_NAME = "jure-consent"
+COOKIE_CONSENT_MAX_AGE = 60 * 60 * 24 * 365
+# Optional override; when unset, the consent cookie follows SESSION_COOKIE_SAMESITE.
+# Use "None" when the SPA and API are on different origins (cross-site credentialed XHR).
+COOKIE_CONSENT_SAMESITE = env.str("COOKIE_CONSENT_SAMESITE", default="") or None
+# True only when a browser analytics provider is actually deployed.
+COOKIE_ANALYTICS_CONFIGURED = env.bool("COOKIE_ANALYTICS_CONFIGURED", default=False)
+
+# --------------------------------------------------------------------------------------
+# Case attachment OCR (Phase 2 — OCRmyPDF + Tesseract, local only)
+# --------------------------------------------------------------------------------------
+# Runner: "thread" (default), "sync" (tests), "poll_only" (web + separate worker process).
+ATTACHMENT_OCR_RUNNER = env.str("ATTACHMENT_OCR_RUNNER", default="thread").strip().lower()
+ATTACHMENT_OCR_LANGUAGES = env.str("ATTACHMENT_OCR_LANGUAGES", default="fra+ara+eng")
+ATTACHMENT_OCR_MAX_BYTES = env.int("ATTACHMENT_OCR_MAX_BYTES", default=50 * 1024 * 1024)
+ATTACHMENT_OCR_MAX_PAGES = env.int("ATTACHMENT_OCR_MAX_PAGES", default=200)
+ATTACHMENT_OCR_TIMEOUT_SECONDS = env.int("ATTACHMENT_OCR_TIMEOUT_SECONDS", default=300)
+ATTACHMENT_OCR_MIN_CHARS_PER_PAGE = env.int("ATTACHMENT_OCR_MIN_CHARS_PER_PAGE", default=40)
+ATTACHMENT_OCR_KEEP_DERIVED = env.bool("ATTACHMENT_OCR_KEEP_DERIVED", default=True)
+# Phase 3 — page text persistence limits (PostgreSQL TextField storage).
+ATTACHMENT_EXTRACTION_MAX_CHARS_PER_PAGE = env.int(
+    "ATTACHMENT_EXTRACTION_MAX_CHARS_PER_PAGE", default=200_000
+)
+ATTACHMENT_EXTRACTION_MAX_TOTAL_CHARS = env.int(
+    "ATTACHMENT_EXTRACTION_MAX_TOTAL_CHARS", default=2_000_000
+)
+
+# --------------------------------------------------------------------------------------
+# Juria retrieval / context (Phase 4 — keyword retrieval, no embeddings)
+# --------------------------------------------------------------------------------------
+JURIA_RETRIEVAL_MAX_CHUNK_CHARS = env.int("JURIA_RETRIEVAL_MAX_CHUNK_CHARS", default=1200)
+JURIA_RETRIEVAL_LIMIT = env.int("JURIA_RETRIEVAL_LIMIT", default=12)
+JURIA_RETRIEVAL_MAX_PER_DOCUMENT = env.int("JURIA_RETRIEVAL_MAX_PER_DOCUMENT", default=2)
+JURIA_RETRIEVAL_PAGE_SUBCHUNK_CHARS = env.int("JURIA_RETRIEVAL_PAGE_SUBCHUNK_CHARS", default=2500)
+JURIA_CONTEXT_MAX_RETRIEVED_CHARS = env.int("JURIA_CONTEXT_MAX_RETRIEVED_CHARS", default=24_000)
+# Phase 5B — lexical default BM25; hybrid embeddings optional (local only).
+JURIA_RETRIEVAL_SCORER = env.str("JURIA_RETRIEVAL_SCORER", default="bm25").strip().lower()
+JURIA_EMBEDDINGS_ENABLED = env.bool("JURIA_EMBEDDINGS_ENABLED", default=False)
+JURIA_HYBRID_RETRIEVAL = env.bool("JURIA_HYBRID_RETRIEVAL", default=False)
+# auto | sentence_transformers | hash (hash = deterministic stub for tests/CI)
+JURIA_EMBEDDING_BACKEND = env.str("JURIA_EMBEDDING_BACKEND", default="auto").strip().lower()
+JURIA_EMBEDDING_MODEL = env.str(
+    "JURIA_EMBEDDING_MODEL", default="intfloat/multilingual-e5-base"
+).strip()
 
 # --------------------------------------------------------------------------------------
 # Logging

@@ -5,6 +5,7 @@ import {
   normalizeCaseType,
   type BackendCaseType,
 } from '@/services/case/caseType';
+import { shouldRedirectFollowUpToParent } from '@/components/case/workspace/shell/navigationGuards';
 
 export type CaseRouteSegment = 'consultations' | 'litigation' | 'administrative';
 
@@ -53,7 +54,8 @@ export function caseIdFromSlug(slug: string): number | null {
   return null;
 }
 
-export function caseTypeListPath(type: BackendCaseType): string {
+export function caseTypeListPath(type: BackendCaseType | 'UNKNOWN'): string {
+  if (type === 'UNKNOWN') return '/dashboard/cases';
   return `/dashboard/cases/${CASE_TYPE_SEGMENT[type]}`;
 }
 
@@ -165,7 +167,11 @@ export async function fetchCaseBySlug(
 }
 
 export function navigateToCase(navigate: NavigateFunction, c: CaseRouteInput & { parentConsultation?: { id?: number } }) {
-  if (c.parentConsultation?.id) {
+  if (
+    normalizeCaseType(c.caseType ?? c.case_type) === 'CONSULTATION' &&
+    c.parentConsultation?.id != null &&
+    c.parentConsultation.id !== c.id
+  ) {
     return navigateToCaseById(navigate, c.parentConsultation.id);
   }
   return navigateToCaseById(navigate, c.id);
@@ -173,11 +179,11 @@ export function navigateToCase(navigate: NavigateFunction, c: CaseRouteInput & {
 
 export async function navigateToCaseById(navigate: NavigateFunction, id: number) {
   const res = await apiGetCase(id);
-  const originId = res.data.parentConsultation?.id;
-  if (originId) {
-    const parent = await apiGetCase(originId);
+  const data = res.data;
+  if (shouldRedirectFollowUpToParent(data) && data.parentConsultation?.id) {
+    const parent = await apiGetCase(data.parentConsultation.id);
     navigate(caseWorkspacePath(parent.data));
     return;
   }
-  navigate(caseWorkspacePath(res.data));
+  navigate(caseWorkspacePath(data));
 }

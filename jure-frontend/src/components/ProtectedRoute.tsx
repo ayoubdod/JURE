@@ -8,23 +8,25 @@ import { devError } from '@/utils/devLog';
 import { useAppTranslation } from '@/i18n';
 import {
   clearSessionValidationCache,
-  getValidatedToken,
   getValidationPromise,
-  setValidatedToken,
+  isSessionValidated,
+  setSessionValidated,
   setValidationPromise,
 } from '@/utils/sessionValidationCache';
+import { homePathForUser, isPortalClient } from '@/utils/portalAuth';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requireAuth?: boolean;
+  /** When set, restrict to portal clients or cabinet staff. */
+  audience?: 'client' | 'staff';
 }
 
 const validateSession = (
-  accessToken: string,
   setUser: (user: API.User) => void,
   onInvalid: () => void,
 ): Promise<boolean> => {
-  if (getValidatedToken() === accessToken) {
+  if (isSessionValidated()) {
     return Promise.resolve(true);
   }
   const existing = getValidationPromise();
@@ -35,7 +37,7 @@ const validateSession = (
   const validationPromise = apiGetMe()
     .then((response) => {
       setUser(response.data);
-      setValidatedToken(accessToken);
+      setSessionValidated(true);
       return true;
     })
     .catch((error) => {
@@ -52,32 +54,31 @@ const validateSession = (
   return validationPromise;
 };
 
-const ProtectedRoute = ({ children, requireAuth = true }: ProtectedRouteProps) => {
-  const { isLoggedIn, accessToken, logout, setUser } = useUserStore();
+const ProtectedRoute = ({
+  children,
+  requireAuth = true,
+  audience,
+}: ProtectedRouteProps) => {
+  const { isLoggedIn, logout, setUser, user } = useUserStore();
   const location = useLocation();
   const { toast } = useToast();
   const { t } = useAppTranslation();
 
-  // Persisted session → render immediately; never block in-app navigation.
-  const hasCachedSession = Boolean(accessToken && isLoggedIn);
-  // Cold start with token but no hydrated user yet → show loader once.
-  const needsBlockingValidation = Boolean(accessToken && !isLoggedIn);
-  const [isResolving, setIsResolving] = useState(needsBlockingValidation);
+  const [isResolving, setIsResolving] = useState(
+    Boolean(requireAuth && isLoggedIn && !isSessionValidated())
+  );
 
   useEffect(() => {
-    if (!accessToken) {
-      clearSessionValidationCache();
+    if (!requireAuth || !isLoggedIn) {
+      if (!isLoggedIn) clearSessionValidationCache();
       setIsResolving(false);
       return;
     }
 
     let cancelled = false;
+    setIsResolving(true);
 
-    if (!hasCachedSession) {
-      setIsResolving(true);
-    }
-
-    validateSession(accessToken, setUser, logout).then((ok) => {
+    validateSession(setUser, logout).then((ok) => {
       if (cancelled) return;
       if (!ok) {
         toast({
@@ -92,10 +93,18 @@ const ProtectedRoute = ({ children, requireAuth = true }: ProtectedRouteProps) =
     return () => {
       cancelled = true;
     };
-    // Validate on token change only — not on every pathname (that caused the slow clicks).
-  }, [accessToken, hasCachedSession, logout, setUser, toast]);
+  }, [
+    requireAuth,
+    isLoggedIn,
+    logout,
+    setUser,
+    toast,
+    t.sessionExpired.title,
+    t.sessionExpired.description,
+  ]);
 
-  if (isResolving && needsBlockingValidation) {
+  // Block only when we believe we are logged in but have not confirmed the cookie session yet.
+  if (requireAuth && isLoggedIn && isResolving && !isSessionValidated()) {
     return <LogoLoading />;
   }
 
@@ -104,7 +113,15 @@ const ProtectedRoute = ({ children, requireAuth = true }: ProtectedRouteProps) =
   }
 
   if (!requireAuth && isLoggedIn) {
+    return <Navigate to={homePathForUser(user)} replace />;
+  }
+
+  if (requireAuth && audience === 'client' && user && !isPortalClient(user)) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  if (requireAuth && audience === 'staff' && user && isPortalClient(user)) {
+    return <Navigate to="/client" replace />;
   }
 
   return <>{children}</>;

@@ -1,11 +1,15 @@
 import json
 import logging
 import os
+from pathlib import Path
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 from django.http import QueryDict
+from django.urls import reverse
 
 from commons.models import Tag
+from core.downloads import absolute_api_url
+from core.uploads import validate_safe_upload_extension
 from core.utils import is_valid_slug
 from jurisdictions.constants import VisibilityScope
 from jurisdictions.models import Jurisdiction
@@ -36,6 +40,7 @@ class DocumentSerializer(serializers.ModelSerializer):
 
     size = serializers.SerializerMethodField()
     file = SafeFileURLField(required=False, allow_null=True, allow_empty_file=True)
+    file_name = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
     updated_by_name = serializers.SerializerMethodField()
     jurisdiction_code = serializers.SerializerMethodField()
@@ -68,7 +73,7 @@ class DocumentSerializer(serializers.ModelSerializer):
         model = Document
         fields = [
             'id', 'resource_uid', 'title', 'category', 'resource_type', 'legal_area',
-            'description', 'file', 'external_url', 'size', 'is_shared',
+            'description', 'file', 'file_name', 'external_url', 'size', 'is_shared',
             'visibility_scope', 'scope', 'jurisdiction', 'jurisdiction_code',
             'jurisdiction_name', 'jurisdiction_detail', 'country', 'language',
             'source', 'author', 'issuing_authority', 'publication_date',
@@ -202,6 +207,7 @@ class DocumentSerializer(serializers.ModelSerializer):
     def validate_file(self, value):
         if not value:
             return value
+        validate_safe_upload_extension(value)
         name = getattr(value, "name", "") or ""
         ext = os.path.splitext(name)[1].lower()
         if ext and ext not in ALLOWED_DOCUMENT_EXTENSIONS:
@@ -417,6 +423,11 @@ class DocumentSerializer(serializers.ModelSerializer):
         modified = getattr(obj, "modified", None)
         return modified.isoformat() if modified else None
 
+    def get_file_name(self, obj):
+        stored = getattr(getattr(obj, "file", None), "name", None) or ""
+        base = Path(str(stored)).name
+        return base or None
+
     def get_size(self, obj):
         f = getattr(obj, "file", None)
         if not f or not getattr(f, "name", ""):
@@ -471,14 +482,12 @@ class DocumentSerializer(serializers.ModelSerializer):
                 "days_remaining_as_new": days_remaining_as_new(created),
             }
 
-        file_url = data.get("file")
-        if file_url and isinstance(file_url, str):
+        if getattr(instance, "file", None):
             request = self.context.get("request") if hasattr(self, "context") and self.context else None
-            if request:
-                if file_url.startswith("/"):
-                    data["file"] = request.build_absolute_uri(file_url)
-                elif not file_url.startswith("http://") and not file_url.startswith("https://"):
-                    data["file"] = request.build_absolute_uri("/" + file_url.lstrip("/"))
+            data["file"] = absolute_api_url(
+                request,
+                reverse("library:document-download", kwargs={"pk": instance.pk}),
+            )
 
         data["recent_window_days"] = LAST_ADDED_DAYS
         return data

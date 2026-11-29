@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, Navigate } from 'react-router';
-import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppTranslation } from '@/i18n';
 import CaseWorkspaceView from '@/components/case/workspace/CaseWorkspaceView';
-import LitigationWorkspaceSkeleton from '@/components/case/workspace/litigation-detail/LitigationWorkspaceSkeleton';
+import CaseWorkspaceSkeleton from '@/components/case/workspace/shell/CaseWorkspaceSkeleton';
 import {
   caseTypeListPath,
   caseWorkspacePath,
@@ -14,6 +13,7 @@ import {
   fetchCaseBySlug,
 } from '@/lib/caseRoutes';
 import { getCaseType } from '@/services/case/caseType';
+import { shouldRedirectFollowUpToParent } from '@/components/case/workspace/shell/navigationGuards';
 
 export default function CaseWorkspacePage() {
   const { t, tf } = useAppTranslation();
@@ -38,7 +38,6 @@ export default function CaseWorkspacePage() {
     setLoading(true);
     setNotFound(false);
     setMismatch(null);
-    setCaseItem(null);
     void fetchCaseBySlug(expectedType, caseSlug)
       .then(({ caseItem: found, mismatch: wrongType }) => {
         if (cancelled) return;
@@ -75,14 +74,7 @@ export default function CaseWorkspacePage() {
   }
 
   if (loading) {
-    if (expectedType === 'LITIGATION' || expectedType === 'ADMINISTRATIVE') {
-      return <LitigationWorkspaceSkeleton />;
-    }
-    return (
-      <div className="flex h-full min-h-0 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-[#64499D]" />
-      </div>
-    );
+    return <CaseWorkspaceSkeleton />;
   }
 
   if (notFound || !caseItem) {
@@ -106,7 +98,7 @@ export default function CaseWorkspacePage() {
     return <Navigate to={caseWorkspacePath(caseItem)} replace />;
   }
 
-  if (caseItem.parentConsultation?.id) {
+  if (shouldRedirectFollowUpToParent(caseItem)) {
     return (
       <Navigate
         to={caseWorkspacePath({ ...caseItem.parentConsultation, caseType: 'CONSULTATION' })}

@@ -34,8 +34,14 @@ def _broadcast_message(instance: Message, event_type: str = "message.new"):
     if event_type == "message.new":
         # Call history rows are system events — skip noisy inbox toasts (missed already notifies).
         if instance.message_type not in Message.call_message_types():
-            notification_data = MessageNotificationSerializer(instance, user=instance.sender).data
+            # Serialize per recipient so unread reflects that participant's read_by,
+            # not the sender's (sender is almost never in read_by → false "unread").
             for participant in instance.conversation.participants.exclude(id=instance.sender.id):
+                notification_data = MessageNotificationSerializer(
+                    instance, user=participant
+                ).data
+                # Brand-new delivery to this user is unread until they open the thread.
+                notification_data["unread"] = True
                 async_to_sync(channel_layer.group_send)(
                     f"user-{participant.id}",
                     {"type": "notification.new", "payload": notification_data},

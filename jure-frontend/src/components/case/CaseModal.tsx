@@ -15,6 +15,10 @@ import { CreateFormDialog } from '@/components/forms/CreateFormShell';
 export interface CaseModalShowOptions {
   createType?: 'CONSULTATION' | 'LITIGATION' | 'ADMINISTRATIVE';
   followUpOf?: API.Case;
+  /** Types hidden on the picker. Used so Cases does not offer consultations. */
+  excludeTypes?: CaseTypeChoice[];
+  /** Scroll/focus a form region after open (e.g. notes). No new APIs — DOM scroll only. */
+  focusField?: 'notes';
 }
 
 export interface CaseModalRef {
@@ -180,7 +184,9 @@ const CaseModal = forwardRef<CaseModalRef, CaseModalProps>(({ onSuccess }, ref) 
   const [caseType, setCaseType] = useState<CaseTypeChoice | null>(null);
   const [editingCase, setEditingCase] = useState<API.Case | null>(null);
   const [lockCreateType, setLockCreateType] = useState<CaseModalShowOptions['createType']>(undefined);
+  const [excludeTypes, setExcludeTypes] = useState<CaseTypeChoice[] | undefined>(undefined);
   const [followUpOf, setFollowUpOf] = useState<API.Case | null>(null);
+  const [focusField, setFocusField] = useState<CaseModalShowOptions['focusField']>(undefined);
 
   const hide = useCallback(() => {
     setIsOpen(false);
@@ -188,11 +194,15 @@ const CaseModal = forwardRef<CaseModalRef, CaseModalProps>(({ onSuccess }, ref) 
     setCaseType(null);
     setEditingCase(null);
     setLockCreateType(undefined);
+    setExcludeTypes(undefined);
     setFollowUpOf(null);
+    setFocusField(undefined);
   }, []);
 
   const show = useCallback((instance?: API.Case, options?: CaseModalShowOptions) => {
     setIsOpen(true);
+    setFocusField(options?.focusField);
+    setExcludeTypes(options?.excludeTypes);
     if (options?.followUpOf) {
       setFollowUpOf(options.followUpOf);
       setLockCreateType('CONSULTATION');
@@ -285,7 +295,7 @@ const CaseModal = forwardRef<CaseModalRef, CaseModalProps>(({ onSuccess }, ref) 
     >
       {step === 'type' && (
         <div className="px-6 py-5 md:px-7">
-          <CaseTypeSelector onSelect={handleTypeSelect} />
+          <CaseTypeSelector onSelect={handleTypeSelect} exclude={excludeTypes} />
         </div>
       )}
 
@@ -318,6 +328,7 @@ const CaseModal = forwardRef<CaseModalRef, CaseModalProps>(({ onSuccess }, ref) 
           initialValues={editingCase ? caseToLitigationInitial(editingCase) : undefined}
           onSubmitSuccess={handleSuccess}
           onBack={!editingCase && !lockCreateType ? handleBack : undefined}
+          focusField={focusField}
         />
       )}
 
@@ -328,6 +339,7 @@ const CaseModal = forwardRef<CaseModalRef, CaseModalProps>(({ onSuccess }, ref) 
           initialValues={editingCase ? caseToAdministrativeDutyInitial(editingCase) : undefined}
           onSubmitSuccess={handleSuccess}
           onBack={!editingCase && !lockCreateType ? handleBack : undefined}
+          focusField={focusField}
         />
       )}
     </CreateFormDialog>

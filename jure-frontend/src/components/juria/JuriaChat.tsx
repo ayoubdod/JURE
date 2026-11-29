@@ -28,6 +28,7 @@ import { safeDownloadFilename, splitJuriaAdvisory, stripActMarkdown } from '@/co
 import useJuriaStore from '@/stores/juriaStore';
 import useUserStore from '@/stores/userStore';
 import UserAvatar from '@/components/common/UserAvatar';
+import { apiPrivacyReidentify } from '@/services/privacy/api';
 import type { JuriaMessage, JuriaMode, JuriaProject, JuriaSourceHit } from '@/types/juria';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -40,6 +41,7 @@ import { apiJuriaCreateArtifact } from '@/services/juria/api';
 import { JuriaTextPromptDialog } from '@/components/juria/JuriaTextPromptDialog';
 import { RailIconButton } from '@/components/juria/JuriaProjectSidebar';
 import { useAppTranslation, formatDate, formatTime } from '@/i18n';
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 export function JuriaChat({ project }: { project: JuriaProject }) {
   const { t, dir } = useAppTranslation();
@@ -278,16 +280,21 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
                   const parent = messages.find((x) => x.id === parentId);
                   if (parent) void editMessage(parent.id, parent.content, language);
                 }}
-                onCreateArtifact={() => {
+                onCreateArtifact={(bodyText) => {
+                  // Prefer revealed (reidentified) text when the user already clicked Reveal.
+                  const sourceText = (bodyText ?? m.content) || '';
                   const title =
-                    (m.documentCard?.typeName || m.analysis?.document_title || m.content || chat.createArtifact)
+                    (m.documentCard?.typeName || m.analysis?.document_title || sourceText || chat.createArtifact)
                       .toString()
                       .slice(0, 120);
-                  const plain = stripActMarkdown(m.content || '');
+                  const plain = stripActMarkdown(sourceText);
+                  const contentHtml = sanitizeHtml(
+                    `<p>${plain.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '</p><p>')}</p>`
+                  );
                   void apiJuriaCreateArtifact(project.id, {
                     title,
                     content_markdown: plain,
-                    content_html: `<p>${plain.replace(/\n/g, '</p><p>')}</p>`,
+                    content_html: contentHtml,
                     thread_id: activeThreadId ?? undefined,
                   })
                     .then(() => {
@@ -450,7 +457,7 @@ function MessageBubble({
   onSaveEdit: () => void;
   onDelete: () => void;
   onRegenerate: () => void;
-  onCreateArtifact: () => void;
+  onCreateArtifact: (bodyText?: string) => void;
   onOpenSource: (s: JuriaSourceHit) => void;
   onClausePrompt: (prompt: string) => void;
   canOpenArtifacts?: boolean;
@@ -560,7 +567,7 @@ function AssistantBody({
 }: {
   m: JuriaMessage;
   onRegenerate: () => void;
-  onCreateArtifact: () => void;
+  onCreateArtifact: (bodyText?: string) => void;
   onOpenSource: (s: JuriaSourceHit) => void;
   onClausePrompt: (prompt: string) => void;
   canOpenArtifacts?: boolean;
@@ -569,13 +576,49 @@ function AssistantBody({
   const { t, tf, lang } = useAppTranslation();
   const actions = t.juria.workspace.actions;
   const chat = t.juria.workspace.chat;
+  const settings = t.juria.workspace.settings;
   const [copied, setCopied] = useState(false);
+  const [displayContent, setDisplayContent] = useState(m.content || '');
+  const [revealing, setRevealing] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const analysis = m.analysis && !m.analysis.parse_error && typeof m.analysis.risk_score === 'number' ? m.analysis : null;
   const sources = (m.sources ?? []).filter((s) => s.document);
-  const { body, advisory: embeddedAdvisory } = splitJuriaAdvisory(m.content || '');
+  const { body, advisory: embeddedAdvisory } = splitJuriaAdvisory(displayContent || '');
   const card = m.documentCard;
   const advisory =
     m.advisoryNote || m.analysis?.advisory_note || embeddedAdvisory || (card ? t.juria.ungroundedAdvisory : '');
+  const privacySessionId = m.analysis?.privacy?.session_id;
+  const canReveal = Boolean(privacySessionId && m.analysis?.privacy?.pseudonymized && !revealed);
+
+  useEffect(() => {
+    setDisplayContent(m.content || '');
+    setRevealed(false);
+  }, [m.id, m.content]);
+
+  const handleReveal = async () => {
+    if (!privacySessionId || revealing) return;
+    setRevealing(true);
+    try {
+      const out = await apiPrivacyReidentify(privacySessionId, displayContent || m.content || '');
+      setDisplayContent(out.text);
+      setRevealed(true);
+      return out.text;
+    } catch {
+      // keep tokens; surface via brief alert-style text in button state
+      return displayContent || m.content || '';
+    } finally {
+      setRevealing(false);
+    }
+  };
+
+  const handleCreateArtifact = async () => {
+    let bodyText = displayContent || m.content || '';
+    // Artifact must use reidentified text when a privacy session exists.
+    if (privacySessionId && m.analysis?.privacy?.pseudonymized && !revealed) {
+      bodyText = (await handleReveal()) || bodyText;
+    }
+    onCreateArtifact(bodyText);
+  };
 
   if (card) {
     return (
@@ -629,7 +672,14 @@ function AssistantBody({
             </Button>
           ) : null}
           {canOpenArtifacts ? (
-            <Button size="sm" variant="ghost" className="gap-1" type="button" onClick={onCreateArtifact}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="gap-1"
+              type="button"
+              disabled={revealing}
+              onClick={() => void handleCreateArtifact()}
+            >
               {chat.createArtifact}
             </Button>
           ) : null}
@@ -654,7 +704,7 @@ function AssistantBody({
           type="button"
           className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-100"
           onClick={() => {
-            void navigator.clipboard.writeText(m.content || '');
+            void navigator.clipboard.writeText(displayContent || '');
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1200);
           }}
@@ -670,11 +720,23 @@ function AssistantBody({
           <RefreshCw className="h-3 w-3" />
           {actions.regenerate}
         </button>
+        {canReveal ? (
+          <button
+            type="button"
+            disabled={revealing}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-[#64499D] hover:bg-[#64499D]/10 disabled:opacity-50"
+            onClick={() => void handleReveal()}
+          >
+            <Eye className="h-3 w-3" />
+            {revealing ? '…' : settings.revealIdentifiers}
+          </button>
+        ) : null}
         {canOpenArtifacts ? (
           <button
             type="button"
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-100"
-            onClick={onCreateArtifact}
+            disabled={revealing}
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+            onClick={() => void handleCreateArtifact()}
           >
             {chat.createArtifact}
           </button>

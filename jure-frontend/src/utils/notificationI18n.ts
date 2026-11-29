@@ -29,7 +29,6 @@ export function translateNotification(
   const type = String(n.type || '').toUpperCase();
   const videoMissed = type === 'CALL_MISSED' && /vid[eé]o/i.test(`${n.title} ${n.message}`);
   const catalog = items as Record<string, ItemCopy>;
-  const tpl = videoMissed ? items.CALL_MISSED_VIDEO : catalog[type] ?? items.DEFAULT;
 
   const vars: Record<string, string> = {
     taskTitle: isolateEmbedded(n.related_task?.title?.trim() || n.task_title?.trim() || ''),
@@ -40,10 +39,23 @@ export function translateNotification(
     projectName: isolateEmbedded(projectNameFromNotification(n)),
   };
 
-  const title = interpolate(tpl.title, vars).trim();
-  const message = interpolate(tpl.message, vars).trim();
+  const storedTitle = (n.title || '').trim();
+  const storedMessage = (n.message || '').trim();
+  const catalogEntry = videoMissed ? items.CALL_MISSED_VIDEO : catalog[type];
+
+  // Types without a translation (consultation requests, and anything new) keep
+  // the subject and body that were stored with the notification.
+  if (!catalogEntry) {
+    return {
+      title: storedTitle || items.DEFAULT.title,
+      message: storedMessage || items.DEFAULT.message,
+    };
+  }
+
+  const title = interpolate(catalogEntry.title, vars).trim();
+  const message = interpolate(catalogEntry.message, vars).trim();
   return {
-    title: title || n.title,
-    message: message || n.message,
+    title: title || storedTitle,
+    message: message || storedMessage,
   };
 }

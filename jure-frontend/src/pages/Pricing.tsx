@@ -1,22 +1,15 @@
-// src/pages/Pricing.tsx — honest early-access pricing in the Features / About deck language.
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { Input } from "@/components/ui/input";
-import { ArrowRight, Calculator, Check, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Loader2 } from "lucide-react";
 import MarketingShell from "@/components/landing/MarketingShell";
 import Reveal from "@/components/landing/Reveal";
 import { useMarketingLang } from "@/marketing/MarketingLocale";
 import { RouteSeo } from "@/marketing/Seo";
 import { organizationJsonLd, webSiteJsonLd } from "@/marketing/structuredData";
-import {
-  Currency,
-  useCurrency,
-  formatMoney,
-  convertFromUSD,
-  currencyOptions,
-} from "@/lib/currency";
 import { track, MarketingEvents } from "@/lib/analytics";
 import type { MarketingLocale } from "@/marketing/site";
+import { fetchPublicPlans, type PublicPlan, type TrialPolicy } from "@/services/billing/api";
+import { cn } from "@/lib/utils";
 import "@/components/landing/features-deck.css";
 
 const STRINGS: Record<
@@ -25,230 +18,196 @@ const STRINGS: Record<
     titleA: string;
     titleB: string;
     note: string;
-    earlyTitleA: string;
-    earlyTitleB: string;
-    earlyBody: string;
-    includedTitleA: string;
-    includedTitleB: string;
-    includedNote: string;
-    included: string[];
-    aiNote: string;
+    monthly: string;
+    annual: string;
+    annualHint: string;
+    perMonth: string;
+    perYear: string;
+    exclVat: string;
+    users: string;
+    storage: string;
+    credits: string;
+    recommended: string;
+    enterprisePrice: string;
+    enterpriseCta: string;
+    trialNote: string;
+    loadError: string;
     ctaStart: string;
     ctaTalk: string;
-    roi: {
-      titleA: string;
-      titleB: string;
-      note: string;
-      rate: string;
-      hours: string;
-      seats: string;
-      period: string;
-      perMonth: string;
-      result: string;
-      priceNote: string;
-      disclaimer: string;
-      currencyLabel: string;
-      perUser: string;
-    };
+    features: Record<string, string>;
   }
 > = {
   en: {
     titleA: "Pricing that grows with",
     titleB: "your practice.",
-    note:
-      "JURE is in early access. We're finalizing plans together with our founding firms — join now and lock in early-access conditions.",
-    earlyTitleA: "Founding-firm",
-    earlyTitleB: "access.",
-    earlyBody:
-      "Get the full JURE workspace while we build the platform with our first legal teams. No invented tiers, no surprises: pricing is agreed transparently with each early firm and announced publicly once plans are finalized.",
-    includedTitleA: "Everything in the platform",
-    includedTitleB: "today.",
-    includedNote: "What you get with founding-firm access — shipping capabilities only.",
-    included: [
-      "Matter & case management with clients, documents, tasks and deadlines",
-      "Secure document library with PDF and Word preview",
-      "Shared team calendar and deadline reminders",
-      "Real-time team messaging and voice/video calls",
-      "Roles and permissions, from owner to viewer",
-      "Practice finance for owners and admins",
-      "French, English and Arabic interface (RTL supported)",
-    ],
-    aiNote: "Juria legal AI (contract analysis, research-style Q&A, drafting help) — early access",
+    note: "Choose Starter, Pro or Business. JURIA is included. Prices match the subscription plans at signup — MAD excl. VAT.",
+    monthly: "Monthly",
+    annual: "Annual",
+    annualHint: "Billed once a year",
+    perMonth: "/ month",
+    perYear: "/ year",
+    exclVat: "MAD excl. VAT",
+    users: "users",
+    storage: "storage",
+    credits: "JURIA credits / month",
+    recommended: "Recommended",
+    enterprisePrice: "On quotation",
+    enterpriseCta: "Contact sales",
+    trialNote: "{days}-day trial · {credits} JURIA credits · up to {users} users · no card required",
+    loadError: "Plans could not be loaded. Refresh the page and try again.",
     ctaStart: "Start with JURE",
     ctaTalk: "Talk to the team",
-    roi: {
-      titleA: "ROI",
-      titleB: "calculator.",
-      note: "Estimate what saved time is worth to your practice.",
-      rate: "Hourly rate",
-      hours: "Hours saved / week / user",
-      seats: "Seats",
-      period: "Period",
-      perMonth: "Per month",
-      result: "Estimated monthly value created",
-      priceNote: "At ~10% value capture, a fair monthly price per user would be",
-      disclaimer: "Estimates only. Actual results vary by workflow and training.",
-      currencyLabel: "Currency",
-      perUser: "/ user / mo",
+    features: {
+      "workspace.cases": "Matters and cases",
+      "workspace.clients": "Clients",
+      "workspace.tasks": "Tasks and deadlines",
+      "workspace.calendar": "Calendar",
+      "workspace.documents": "Document library",
+      "workspace.notifications": "Notifications",
+      "workspace.basic_finance": "Practice finance",
+      "workspace.team": "Team workspace",
+      "workspace.rbac": "Roles and permissions",
+      "workspace.advanced_finance": "Invoices and payments",
+      "workspace.advanced_reporting": "Advanced reporting",
+      "juria.chat": "JURIA legal questions",
+      "juria.research": "Legal research",
+      "juria.drafting": "Legal drafting",
+      "enterprise.custom": "Custom scope",
     },
   },
   fr: {
     titleA: "Une tarification qui grandit avec",
     titleB: "votre cabinet.",
-    note:
-      "JURE est en accès anticipé. Nous finalisons les offres avec nos cabinets fondateurs — rejoignez-nous et bénéficiez des conditions d'accès anticipé.",
-    earlyTitleA: "Accès cabinet",
-    earlyTitleB: "fondateur.",
-    earlyBody:
-      "Profitez de l'espace de travail JURE complet pendant que nous construisons la plateforme avec nos premières équipes juridiques. Pas de formules inventées, pas de surprises : la tarification est convenue en toute transparence avec chaque cabinet pionnier et sera annoncée publiquement une fois les offres finalisées.",
-    includedTitleA: "Tout ce que la plateforme offre",
-    includedTitleB: "aujourd'hui.",
-    includedNote: "Ce que vous obtenez avec l'accès cabinet fondateur — capacités déjà livrées uniquement.",
-    included: [
-      "Gestion des dossiers avec clients, documents, tâches et échéances",
-      "Bibliothèque documentaire sécurisée avec aperçu PDF et Word",
-      "Agenda d'équipe partagé et rappels d'échéances",
-      "Messagerie d'équipe en temps réel et appels audio/vidéo",
-      "Rôles et permissions, du propriétaire au lecteur",
-      "Finance du cabinet pour propriétaires et administrateurs",
-      "Interface en français, anglais et arabe (RTL pris en charge)",
-    ],
-    aiNote: "IA juridique Juria (analyse de contrats, recherche, aide à la rédaction) — accès anticipé",
+    note: "Choisissez Starter, Pro ou Business. JURIA est incluse. Les prix sont ceux des offres d'abonnement à l'inscription — MAD hors TVA.",
+    monthly: "Mensuel",
+    annual: "Annuel",
+    annualHint: "Facturé une fois par an",
+    perMonth: "/ mois",
+    perYear: "/ an",
+    exclVat: "MAD hors TVA",
+    users: "utilisateurs",
+    storage: "stockage",
+    credits: "crédits JURIA / mois",
+    recommended: "Recommandé",
+    enterprisePrice: "Sur devis",
+    enterpriseCta: "Contacter les ventes",
+    trialNote: "Essai de {days} jours · {credits} crédits JURIA · {users} utilisateurs maximum · sans carte",
+    loadError: "Les offres n'ont pas pu être chargées. Actualisez la page.",
     ctaStart: "Commencer avec JURE",
     ctaTalk: "Parler à l'équipe",
-    roi: {
-      titleA: "Calculateur de",
-      titleB: "ROI.",
-      note: "Estimez la valeur du temps gagné pour votre cabinet.",
-      rate: "Taux horaire",
-      hours: "Heures gagnées / semaine / utilisateur",
-      seats: "Licences",
-      period: "Période",
-      perMonth: "Par mois",
-      result: "Valeur mensuelle estimée créée",
-      priceNote: "À ~10% de captation de valeur, un prix mensuel équitable par utilisateur serait",
-      disclaimer: "Estimations uniquement. Les résultats varient selon vos usages.",
-      currencyLabel: "Devise",
-      perUser: "/ utilisateur / mois",
+    features: {
+      "workspace.cases": "Dossiers",
+      "workspace.clients": "Clients",
+      "workspace.tasks": "Tâches et échéances",
+      "workspace.calendar": "Agenda",
+      "workspace.documents": "Bibliothèque documentaire",
+      "workspace.notifications": "Notifications",
+      "workspace.basic_finance": "Finance du cabinet",
+      "workspace.team": "Espace d'équipe",
+      "workspace.rbac": "Rôles et permissions",
+      "workspace.advanced_finance": "Factures et paiements",
+      "workspace.advanced_reporting": "Rapports avancés",
+      "juria.chat": "Questions juridiques JURIA",
+      "juria.research": "Recherche juridique",
+      "juria.drafting": "Rédaction juridique",
+      "enterprise.custom": "Périmètre sur mesure",
     },
   },
   ar: {
     titleA: "تسعير ينمو مع",
     titleB: "ممارستك.",
-    note:
-      "JURE في مرحلة الوصول المبكر. نضع الخطط النهائية مع مكاتبنا المؤسسة — انضم الآن واحصل على شروط الوصول المبكر.",
-    earlyTitleA: "عضوية المكاتب",
-    earlyTitleB: "المؤسسة.",
-    earlyBody:
-      "احصل على مساحة عمل JURE الكاملة بينما نبني المنصة مع أولى الفرق القانونية. لا خطط مختلقة ولا مفاجآت: يتفق على التسعير بشفافية مع كل مكتب رائد وسيعلن عنه علنا فور اكتمال الخطط.",
-    includedTitleA: "كل ما تقدمه المنصة",
-    includedTitleB: "اليوم.",
-    includedNote: "ما تحصلون عليه بعضوية المكاتب المؤسسة — الإمكانات المتاحة فقط.",
-    included: [
-      "إدارة الملفات مع العملاء والمستندات والمهام والمواعيد النهائية",
-      "مكتبة مستندات آمنة مع معاينة PDF وWord",
-      "مفكرة فريق مشتركة وتذكيرات بالمواعيد",
-      "مراسلة فورية للفريق ومكالمات صوتية ومرئية",
-      "أدوار وصلاحيات، من المالك إلى القارئ",
-      "مالية المكتب للمالكين والمديرين",
-      "واجهة بالفرنسية والإنجليزية والعربية (مع دعم RTL)",
-    ],
-    aiNote: "الذكاء الاصطناعي القانوني جوريا (تحليل العقود، البحث، المساعدة في الصياغة) — وصول مبكر",
+    note: "اختر ستارتر أو برو أو بيزنس. جوريا مشمولة. الأسعار مطابقة لخطط الاشتراك عند التسجيل — درهم مغربي دون الضريبة.",
+    monthly: "شهري",
+    annual: "سنوي",
+    annualHint: "يُدفع مرة في السنة",
+    perMonth: "/ شهر",
+    perYear: "/ سنة",
+    exclVat: "درهم مغربي دون الضريبة",
+    users: "مستخدمون",
+    storage: "تخزين",
+    credits: "أرصدة جوريا / شهر",
+    recommended: "موصى به",
+    enterprisePrice: "حسب عرض السعر",
+    enterpriseCta: "التواصل مع المبيعات",
+    trialNote: "تجربة {days} يومًا · {credits} رصيد جوريا · حتى {users} مستخدمين · دون بطاقة",
+    loadError: "تعذر تحميل الخطط. حدّث الصفحة ثم أعد المحاولة.",
     ctaStart: "ابدأ مع JURE",
     ctaTalk: "تحدث إلى الفريق",
-    roi: {
-      titleA: "حاسبة",
-      titleB: "العائد.",
-      note: "قدر قيمة الوقت الموفر لممارستك.",
-      rate: "الأجر بالساعة",
-      hours: "ساعات موفرة / أسبوع / مستخدم",
-      seats: "المقاعد",
-      period: "الفترة",
-      perMonth: "شهريا",
-      result: "القيمة الشهرية المقدرة",
-      priceNote: "مع نحو 10% من القيمة، سيكون السعر الشهري العادل لكل مستخدم",
-      disclaimer: "أرقام تقديرية فقط. النتائج تختلف حسب سير العمل والتدريب.",
-      currencyLabel: "العملة",
-      perUser: "/ مستخدم / شهر",
+    features: {
+      "workspace.cases": "الملفات والقضايا",
+      "workspace.clients": "العملاء",
+      "workspace.tasks": "المهام والآجال",
+      "workspace.calendar": "المفكرة",
+      "workspace.documents": "مكتبة المستندات",
+      "workspace.notifications": "الإشعارات",
+      "workspace.basic_finance": "مالية المكتب",
+      "workspace.team": "مساحة الفريق",
+      "workspace.rbac": "الأدوار والصلاحيات",
+      "workspace.advanced_finance": "الفواتير والمدفوعات",
+      "workspace.advanced_reporting": "تقارير متقدمة",
+      "juria.chat": "أسئلة جوريا القانونية",
+      "juria.research": "البحث القانوني",
+      "juria.drafting": "الصياغة القانونية",
+      "enterprise.custom": "نطاق مخصص",
     },
   },
 };
 
-const RoiCalc: React.FC<{
-  t: (typeof STRINGS)["en"]["roi"];
-  currency: Currency;
-}> = ({ t, currency }) => {
-  const [rate, setRate] = useState<number>(() => Math.round(convertFromUSD(150, currency)));
-  const [hours, setHours] = useState(1.0);
-  const [seats, setSeats] = useState(5);
-
-  const monthlyValue = useMemo(() => rate * hours * 4.3 * seats, [rate, hours, seats]);
-  const fairPricePerUser = useMemo(() => rate * hours * 4.3 * 0.1, [rate, hours]);
-  const money = (n: number) => formatMoney(n, currency);
-
+const formatAmount = (value: string | null, currency: string) => {
+  if (!value) return "";
+  const amount = Number(value);
+  if (Number.isNaN(amount)) return value;
   return (
-    <div className="pricing-roi__grid">
-      <label className="pricing-field">
-        <span>
-          {t.rate} ({currency})
-        </span>
-        <Input
-          type="number"
-          min={10}
-          step={5}
-          value={rate}
-          onChange={(e) => setRate(parseFloat(e.target.value || "0"))}
-          className="contact-input"
-        />
-      </label>
-      <label className="pricing-field">
-        <span>{t.hours}</span>
-        <Input
-          type="number"
-          min={0}
-          step={0.1}
-          value={hours}
-          onChange={(e) => setHours(parseFloat(e.target.value || "0"))}
-          className="contact-input"
-        />
-      </label>
-      <label className="pricing-field">
-        <span>{t.seats}</span>
-        <Input
-          type="number"
-          min={1}
-          step={1}
-          value={seats}
-          onChange={(e) => setSeats(parseInt(e.target.value || "0", 10))}
-          className="contact-input"
-        />
-      </label>
-      <label className="pricing-field">
-        <span>{t.period}</span>
-        <Input disabled value={t.perMonth} className="contact-input" />
-      </label>
-
-      <div className="pricing-roi__stat">
-        <div className="pricing-roi__label">{t.result}</div>
-        <div className="pricing-roi__value">{money(monthlyValue)}</div>
-      </div>
-      <div className="pricing-roi__stat">
-        <div className="pricing-roi__label">{t.priceNote}</div>
-        <div className="pricing-roi__value">
-          {money(fairPricePerUser)} <span className="pricing-roi__unit">{t.perUser}</span>
-        </div>
-      </div>
-
-      <p className="pricing-roi__disclaimer">{t.disclaimer}</p>
-    </div>
+    new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(amount) +
+    (currency === "MAD" ? "" : ` ${currency}`)
   );
 };
 
+const fill = (template: string, values: Record<string, string | number>) =>
+  Object.entries(values).reduce(
+    (text, [key, value]) => text.replaceAll(`{${key}}`, String(value)),
+    template,
+  );
+
 const Pricing: React.FC = () => {
   const { lang, dir, path } = useMarketingLang();
-  const [cur, setCur] = useCurrency();
   const t = STRINGS[lang];
   const jsonLd = [organizationJsonLd(lang), webSiteJsonLd(lang)];
+  const [cycle, setCycle] = useState<"monthly" | "annual">("monthly");
+  const [plans, setPlans] = useState<PublicPlan[]>([]);
+  const [trial, setTrial] = useState<TrialPolicy | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublicPlans()
+      .then((data) => {
+        if (cancelled) return;
+        setPlans(data.plans);
+        setTrial(data.trial);
+        setLoadError(false);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selfServe = useMemo(
+    () => plans.filter((plan) => plan.is_self_serve).sort((a, b) => a.display_order - b.display_order),
+    [plans],
+  );
+  const enterprise = useMemo(() => plans.find((plan) => !plan.is_self_serve) ?? null, [plans]);
+
+  const priceOf = (plan: PublicPlan) => (cycle === "annual" ? plan.annual_price : plan.monthly_price);
+
+  const featureLabel = (code: string) => t.features[code] || code;
 
   return (
     <MarketingShell lang={lang} onLangChange={() => {}} dir={dir} activeNav="pricing">
@@ -271,87 +230,158 @@ const Pricing: React.FC = () => {
         </section>
 
         <section className="features-block">
-          <div className="features-deck__inner pricing-inner">
+          <div className="features-deck__inner pricing-plans-inner">
             <Reveal>
-              <div className="features-block__head">
-                <h2 className="features-block__title">
-                  {t.earlyTitleA} <em>{t.earlyTitleB}</em>
-                </h2>
-                <p className="features-block__lead">{t.earlyBody}</p>
+              <div className="pricing-cycle" role="radiogroup" aria-label={t.monthly}>
+                {(["monthly", "annual"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={cycle === value}
+                    className={cn("pricing-cycle__btn", cycle === value && "is-active")}
+                    onClick={() => setCycle(value)}
+                  >
+                    {value === "monthly" ? t.monthly : t.annual}
+                  </button>
+                ))}
               </div>
+              {cycle === "annual" ? <p className="pricing-cycle__hint">{t.annualHint}</p> : null}
             </Reveal>
 
-            <Reveal delay={0.05}>
-              <div className="features-block__head">
-                <h2 className="features-block__title">
-                  {t.includedTitleA} <em>{t.includedTitleB}</em>
-                </h2>
-                <p className="features-block__lead">{t.includedNote}</p>
+            {loading ? (
+              <div className="pricing-plans__status" aria-live="polite">
+                <Loader2 className="h-6 w-6 animate-spin" />
               </div>
-              <article className="about-panel about-panel--mist pricing-included">
-                <ul className="pricing-included__list">
-                  {t.included.map((item) => (
-                    <li key={item}>
-                      <Check className="w-4 h-4 shrink-0" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                  <li className="pricing-included__ai">
-                    <Sparkles className="w-4 h-4 shrink-0" />
-                    <span>{t.aiNote}</span>
-                  </li>
-                </ul>
-                <div className="pricing-included__actions">
-                  <Link
-                    to="/signup"
-                    className="features-btn features-btn--dark"
-                    onClick={() => track(MarketingEvents.SignupCta, { source: "pricing", lang })}
-                  >
-                    {t.ctaStart}
-                    <ArrowRight className="w-4 h-4 ms-2 rtl:rotate-180" />
-                  </Link>
+            ) : null}
+
+            {loadError ? (
+              <p className="pricing-plans__error" role="alert">
+                {t.loadError}
+              </p>
+            ) : null}
+
+            {!loading && !loadError ? (
+              <Reveal delay={0.05}>
+                <div className="pricing-plans">
+                  {selfServe.map((plan) => {
+                    const amount = priceOf(plan);
+                    return (
+                      <article
+                        key={plan.code}
+                        className={cn(
+                          "about-panel about-panel--mist pricing-plan",
+                          plan.is_recommended && "pricing-plan--recommended",
+                        )}
+                      >
+                        {plan.is_recommended ? (
+                          <span className="pricing-plan__badge">{t.recommended}</span>
+                        ) : null}
+                        <h2 className="pricing-plan__name">{plan.name}</h2>
+                        <p className="pricing-plan__desc">{plan.description}</p>
+                        <p className="pricing-plan__price">
+                          {formatAmount(amount, plan.currency)}
+                          <span>{cycle === "annual" ? t.perYear : t.perMonth}</span>
+                        </p>
+                        <p className="pricing-plan__vat">{t.exclVat}</p>
+                        <ul className="pricing-plan__limits">
+                          <li>
+                            <Check className="h-4 w-4 shrink-0" />
+                            <span>
+                              {plan.maximum_users} {t.users}
+                            </span>
+                          </li>
+                          <li>
+                            <Check className="h-4 w-4 shrink-0" />
+                            <span>
+                              {plan.storage_gb} GB {t.storage}
+                            </span>
+                          </li>
+                          <li>
+                            <Check className="h-4 w-4 shrink-0" />
+                            <span>
+                              {plan.monthly_juria_credits} {t.credits}
+                            </span>
+                          </li>
+                        </ul>
+                        <ul className="pricing-plan__features">
+                          {plan.features.map((feature) => (
+                            <li key={feature}>
+                              <Check className="h-3.5 w-3.5 shrink-0" />
+                              <span>{featureLabel(feature)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <Link
+                          to="/signup"
+                          className="features-btn features-btn--dark pricing-plan__cta"
+                          onClick={() =>
+                            track(MarketingEvents.SignupCta, {
+                              source: "pricing",
+                              lang,
+                              plan: plan.code,
+                              cycle,
+                            })
+                          }
+                        >
+                          {t.ctaStart}
+                          <ArrowRight className="ms-2 h-4 w-4 rtl:rotate-180" />
+                        </Link>
+                      </article>
+                    );
+                  })}
+                </div>
+              </Reveal>
+            ) : null}
+
+            {!loading && !loadError && enterprise ? (
+              <Reveal delay={0.08}>
+                <article className="about-panel about-panel--mist pricing-enterprise">
+                  <div>
+                    <h2 className="pricing-plan__name">{enterprise.name}</h2>
+                    <p className="pricing-plan__desc">{enterprise.description}</p>
+                    <p className="pricing-enterprise__price">{t.enterprisePrice}</p>
+                  </div>
                   <Link
                     to={path("contact")}
                     className="features-btn features-btn--ghost"
                     onClick={() => track(MarketingEvents.ContactCta, { source: "pricing", lang })}
                   >
-                    {t.ctaTalk}
+                    {t.enterpriseCta}
                   </Link>
-                </div>
-              </article>
-            </Reveal>
-          </div>
-        </section>
+                </article>
+              </Reveal>
+            ) : null}
 
-        <section className="features-block pricing-roi-block">
-          <div className="features-deck__inner pricing-inner">
-            <Reveal>
-              <div className="features-block__head">
-                <h2 className="features-block__title">
-                  {t.roi.titleA} <em>{t.roi.titleB}</em>
-                </h2>
-                <p className="features-block__lead">{t.roi.note}</p>
+            {!loading && !loadError && trial ? (
+              <p className="pricing-trial">
+                {fill(t.trialNote, {
+                  days: trial.days,
+                  credits: trial.credits,
+                  users: trial.max_users,
+                })}
+              </p>
+            ) : null}
+
+            {!loading && !loadError ? (
+              <div className="pricing-included__actions pricing-plans__actions">
+                <Link
+                  to="/signup"
+                  className="features-btn features-btn--dark"
+                  onClick={() => track(MarketingEvents.SignupCta, { source: "pricing-footer", lang })}
+                >
+                  {t.ctaStart}
+                  <ArrowRight className="ms-2 h-4 w-4 rtl:rotate-180" />
+                </Link>
+                <Link
+                  to={path("contact")}
+                  className="features-btn features-btn--ghost"
+                  onClick={() => track(MarketingEvents.ContactCta, { source: "pricing-footer", lang })}
+                >
+                  {t.ctaTalk}
+                </Link>
               </div>
-              <article className="about-panel about-panel--mist pricing-roi">
-                <div className="pricing-roi__top">
-                  <div className="pricing-roi__heading">
-                    <Calculator className="w-5 h-5" />
-                    <span>{t.roi.titleA} {t.roi.titleB.replace(/\.$/, "")}</span>
-                  </div>
-                  <label className="pricing-currency">
-                    <span>{t.roi.currencyLabel}</span>
-                    <select value={cur} onChange={(e) => setCur(e.target.value as Currency)}>
-                      {currencyOptions().map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <RoiCalc t={t.roi} currency={cur} />
-              </article>
-            </Reveal>
+            ) : null}
           </div>
         </section>
       </div>

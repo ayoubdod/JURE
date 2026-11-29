@@ -27,6 +27,7 @@ import {
   apiCreateConversation,
   apiLinkConversationCase,
   apiUnlinkConversationCase,
+  apiMarkConversationRead,
 } from '@/services/conversations/api';
 import type { ShareableSearchCaseHit } from '@/services/search/api';
 import { isAxiosError } from 'axios';
@@ -52,6 +53,7 @@ import {
 } from '@/components/conversations/call/GroupCallParticipantPicker';
 import type { CallRemoteUser } from '@/stores/callSessionStore';
 import { useConversationCallPresenceStore } from '@/stores/conversationCallPresenceStore';
+import { isPortalClient } from '@/utils/portalAuth';
 const ConversationsPage: React.FC = () => {
   const { t, tf } = useAppTranslation();
   const navigate = useNavigate();
@@ -80,6 +82,7 @@ const ConversationsPage: React.FC = () => {
   }>({ open: false, kind: 'voice' });
 
   const user = useUserStore((s) => s.user);
+  const portalClient = isPortalClient(user);
 
   const [showArchived, setShowArchived] = useState(false);
   const [archivedConversations, setArchivedConversations] = useState<API.Conversation[]>([]);
@@ -99,6 +102,8 @@ const ConversationsPage: React.FC = () => {
         } else {
           setConversations(list);
         }
+        // Drop ghost header/sidebar unread badges when REST says the thread is read.
+        useChatStore.getState().reconcileInboxWithConversationUnread(list);
       })
       .catch((err) => {
         setConversations([]);
@@ -174,6 +179,7 @@ const ConversationsPage: React.FC = () => {
         const archived = list.filter((c) => c.archived);
         setConversations(active);
         setArchivedConversations(archived);
+        useChatStore.getState().reconcileInboxWithConversationUnread(list);
       })
       .catch(() => setArchivedConversations([]))
       .finally(() => setArchivedLoading(false));
@@ -220,6 +226,7 @@ const ConversationsPage: React.FC = () => {
       prev.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c))
     );
     useChatStore.getState().markConversationInboxRead(id);
+    void apiMarkConversationRead(id).catch(() => {});
   }, []);
 
   /** Prefer this over setActiveId when the user picks a thread — avoids ?selected= fighting manual choice. */
@@ -843,7 +850,7 @@ const ConversationsPage: React.FC = () => {
   );
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden bg-transparent text-[13px] font-sans">
+    <div className="flex h-full min-h-0 w-full overflow-hidden bg-transparent text-[13px] font-sans">
       <ConversationList
         className={cn(
           activeId != null ? 'hidden md:flex' : 'flex'
@@ -877,7 +884,7 @@ const ConversationsPage: React.FC = () => {
 
       <div
         className={cn(
-          'flex min-w-0 flex-1 flex-col',
+          'flex h-full min-h-0 min-w-0 flex-1 flex-col',
           activeId == null ? 'hidden md:flex' : 'flex'
         )}
       >
@@ -899,7 +906,7 @@ const ConversationsPage: React.FC = () => {
           onJoinActiveCall={handleJoinActiveCall}
           onRecallMissedCall={handleRecallMissedCall}
           onOpenSettings={() => setGroupSettingsOpen(true)}
-          onStartNewChat={() => newChatModalRef.current?.show()}
+          onStartNewChat={portalClient ? undefined : () => newChatModalRef.current?.show()}
           onDeleteConversation={(conv) => deleteChatModalRef.current?.show(conv)}
           onChangeIcon={(conv) => changeGroupIconModalRef.current?.show(conv)}
           onOpenGroupSettings={() => setGroupSettingsOpen(true)}
@@ -912,17 +919,17 @@ const ConversationsPage: React.FC = () => {
           onOpenSharedAppointment={(id) => setPanelAppointmentId(id)}
           onPinnedMessagesChange={setPinnedForContext}
           onConversationFilesChange={setConversationFiles}
-          onOpenLinkCaseModal={() => setLinkCaseModalOpen(true)}
-          onUnlinkConversationCase={handleUnlinkConversationCase}
-          onOpenLinkedCase={openCaseById}
-          onOpenContext={() => setContextSheetOpen(true)}
+          onOpenLinkCaseModal={portalClient ? undefined : () => setLinkCaseModalOpen(true)}
+          onUnlinkConversationCase={portalClient ? undefined : handleUnlinkConversationCase}
+          onOpenLinkedCase={portalClient ? undefined : openCaseById}
+          onOpenContext={portalClient ? undefined : () => setContextSheetOpen(true)}
         />
 
         {activeId && (
           <Composer
             disabled={!activeId}
             conversationId={activeId}
-            onSendShared={handleSendShared}
+            onSendShared={portalClient ? undefined : handleSendShared}
             onSend={async (text, attachments) => {
               if (!activeId) return;
               const trimmed = text.trim();
@@ -992,6 +999,8 @@ const ConversationsPage: React.FC = () => {
         )}
       </div>
 
+      {portalClient ? null : (
+      <>
       <div className="hidden h-full min-h-0 min-[1200px]:flex">
         <ContextPanel
           conversation={activeConversation}
@@ -1057,6 +1066,8 @@ const ConversationsPage: React.FC = () => {
           onConfirm={handleConfirmLinkCase}
           confirming={linkCaseSubmitting}
         />
+      )}
+      </>
       )}
 
       <TaskDetailPanel

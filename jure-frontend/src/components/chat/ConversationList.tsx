@@ -12,6 +12,7 @@ import { getDirectPeer, getLinkedCase, getMemberPerson } from './conversationUti
 import { isCabinetMemberOnline, isOnlineUserId, personPresenceId } from '@/lib/presence';
 import { isAwayLike, publicPresenceMode } from '@/lib/presenceMode';
 import { ModeDot } from '@/components/header/ModeMenu';
+import { isPortalClient } from '@/utils/portalAuth';
 
 type ListFilter = 'all' | 'unread' | 'cases' | 'team' | 'archived';
 
@@ -66,14 +67,16 @@ const ConversationList: React.FC<Props> = ({
   const [members, setMembers] = useState<API.CabinetMember[]>([]);
   const chatStore = useChatStore();
   const currentUser = useUserStore((s) => s.user);
+  const portalClient = isPortalClient(currentUser);
 
   useEffect(() => {
+    if (portalClient) return;
     apiGetAllCabinetMembers({ expand: 'user' })
       .then((res) => setMembers(res.data ?? []))
       .catch(() => apiGetAllCabinetMembers().then((r) => setMembers(r.data ?? [])));
-  }, []);
+  }, [portalClient]);
 
-  const recentMessages = chatStore.notifications.filter((m: { is_message?: boolean }) => m.is_message);
+  const unreadByConversationId = chatStore.unreadByConversationId ?? {};
   const onlineIds = chatStore.onlineIds ?? [];
   const statusById = chatStore.statusById ?? {};
 
@@ -109,12 +112,10 @@ const ConversationList: React.FC<Props> = ({
   };
 
   const unreadFor = (conversation: API.Conversation) => {
+    const fromStore = unreadByConversationId[conversation.id];
+    if (typeof fromStore === 'number') return fromStore;
     const apiUnread = conversation.unread_count ?? (conversation as { unreadCount?: number }).unreadCount;
-    if (typeof apiUnread === 'number') return apiUnread;
-    return recentMessages.filter(
-      (i: { conversation_id?: number; unread?: boolean }) =>
-        i.conversation_id == conversation.id && i.unread
-    ).length;
+    return typeof apiUnread === 'number' ? apiUnread : 0;
   };
 
   const sourceList = filter === 'archived' ? archivedConversations : conversations;
@@ -127,15 +128,21 @@ const ConversationList: React.FC<Props> = ({
       if (filter === 'team') return c.type === 'group';
       return true;
     });
-  }, [q, sourceList, filter, recentMessages]);
+  }, [q, sourceList, filter, unreadByConversationId]);
 
-  const filters: { id: ListFilter; label: string }[] = [
-    { id: 'all', label: t.conversations.filters.all },
-    { id: 'unread', label: t.conversations.filters.unread },
-    { id: 'cases', label: t.conversations.filters.cases },
-    { id: 'team', label: t.conversations.filters.team },
-    { id: 'archived', label: t.conversations.filters.archived },
-  ];
+  const filters: { id: ListFilter; label: string }[] = portalClient
+    ? [
+        { id: 'all', label: t.conversations.filters.all },
+        { id: 'unread', label: t.conversations.filters.unread },
+        { id: 'archived', label: t.conversations.filters.archived },
+      ]
+    : [
+        { id: 'all', label: t.conversations.filters.all },
+        { id: 'unread', label: t.conversations.filters.unread },
+        { id: 'cases', label: t.conversations.filters.cases },
+        { id: 'team', label: t.conversations.filters.team },
+        { id: 'archived', label: t.conversations.filters.archived },
+      ];
 
   const handleFilter = (next: ListFilter) => {
     setFilter(next);
@@ -205,7 +212,7 @@ const ConversationList: React.FC<Props> = ({
             </button>
           ))}
         </div>
-        {membersForAvatars.length > 0 && filter !== 'archived' ? (
+        {!portalClient && membersForAvatars.length > 0 && filter !== 'archived' ? (
           <div className="mt-2.5 flex gap-2 overflow-x-auto pb-0.5">
             {membersForAvatars.map((m) => {
               const memberImage = getPersonImage(m as Record<string, unknown>);
@@ -292,12 +299,14 @@ const ConversationList: React.FC<Props> = ({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-slate-200 p-2.5 dark:border-slate-800">
-        <Button onClick={onNewChat} size="sm" className="h-9 w-full text-[13px] font-medium">
-          <MessageSquarePlus className="me-1.5 h-4 w-4" />
-          {t.conversations.newChat}
-        </Button>
-      </div>
+      {portalClient ? null : (
+        <div className="shrink-0 border-t border-slate-200 p-2.5 dark:border-slate-800">
+          <Button onClick={onNewChat} size="sm" className="h-9 w-full text-[13px] font-medium">
+            <MessageSquarePlus className="me-1.5 h-4 w-4" />
+            {t.conversations.newChat}
+          </Button>
+        </div>
+      )}
     </div>
   );
 };

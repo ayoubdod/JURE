@@ -37,6 +37,8 @@ export function getNotificationIcon(type: string): ReactNode {
   if (t.startsWith('TASK_')) return <CheckSquare className="h-4 w-4 text-indigo-600" aria-hidden />;
   if (t.startsWith('APPOINTMENT_')) return <Calendar className="h-4 w-4 text-emerald-600" aria-hidden />;
   if (t.startsWith('CASE_')) return <Briefcase className="h-4 w-4 text-blue-600" aria-hidden />;
+  if (t.startsWith('CONSULTATION_')) return <Scale className="h-4 w-4 text-violet-600" aria-hidden />;
+  if (t === 'DOCUMENT_SHARED') return <FileText className="h-4 w-4 text-sky-600" aria-hidden />;
   if (t === 'PROFILE_UPDATED') return <User className="h-4 w-4 text-slate-600" aria-hidden />;
   if (t === 'ROLE_CHANGED') return <Shield className="h-4 w-4 text-red-600" aria-hidden />;
   if (t === 'MEMBER_ADDED' || t === 'JURIA_MEMBER_INVITED') return <Users className="h-4 w-4 text-teal-600" aria-hidden />;
@@ -87,8 +89,12 @@ function matchesFilter(n: AppNotification, filter: NotificationFilterId): boolea
   if (filter === 'urgent') return String(n.priority || '').toUpperCase() === 'URGENT';
   const t = (n.type || '').toUpperCase();
   if (filter === 'cases') return t.startsWith('CASE_');
+  if (filter === 'consultations') return t.startsWith('CONSULTATION_');
+  if (filter === 'documents') return t === 'DOCUMENT_SHARED';
   if (filter === 'tasks') return t.startsWith('TASK_');
-  if (filter === 'appointments') return t.startsWith('APPOINTMENT_');
+  if (filter === 'appointments') {
+    return t.startsWith('APPOINTMENT_') || t === 'CONSULTATION_SCHEDULED' || t === 'CONSULTATION_APPOINTMENT_UPDATED';
+  }
   if (filter === 'finance') {
     return (
       t.startsWith('TVA_') ||

@@ -124,6 +124,42 @@ function markInboxRead(
   });
 }
 
+function sumUnread(unreadByConversationId: Record<number, number>): number {
+  let total = 0;
+  for (const n of Object.values(unreadByConversationId)) {
+    if (typeof n === 'number' && n > 0) total += n;
+  }
+  return total;
+}
+
+/**
+ * Align inbox rows with REST unread counts.
+ * - Conversations with unread_count === 0 → force inbox unread=false
+ * - Conversations missing from the list (left/deleted) → force unread=false
+ * Badge total comes from unreadByConversationId, not raw inbox flags.
+ */
+function reconcileInboxWithCounts(
+  notifications: ChatInboxNotification[],
+  unreadByConversationId: Record<number, number>
+): ChatInboxNotification[] {
+  if (!notifications.length) return notifications;
+  let changed = false;
+  const next = notifications.map((n) => {
+    const convId = conversationIdOf(n);
+    if (convId == null) {
+      if (n?.unread === false) return n;
+      changed = true;
+      return { ...n, unread: false };
+    }
+    const count = unreadByConversationId[convId] ?? 0;
+    const shouldUnread = count > 0;
+    if (Boolean(n?.unread) === shouldUnread) return n;
+    changed = true;
+    return { ...n, unread: shouldUnread };
+  });
+  return changed ? next : notifications;
+}
+
 function inboxListFromPayload(payload: unknown): ChatInboxNotification[] {
   if (Array.isArray(payload)) return payload as ChatInboxNotification[];
   const record = asRecord(payload);
@@ -159,6 +195,10 @@ export interface ChatStore {
   statusById: Record<number, string>;
   /** Conversation currently open in the chat window — new inbox items for it are stored as read. */
   viewingConversationId: number | null;
+  /** Source of truth for chat badges: conversation id → unread_count from REST. */
+  unreadByConversationId: Record<number, number>;
+  /** Sum of unreadByConversationId — use this for sidebar/header badges. */
+  unreadTotal: number;
 
   // WebSocket instance
   ws: WebSocket | null;
@@ -170,6 +210,10 @@ export interface ChatStore {
   clearConversationRemoved: () => void;
   setViewingConversationId: (id: number | null) => void;
   markConversationInboxRead: (conversationId: number) => void;
+  /** Align inbox unread flags with conversation.unread_count from the REST API. */
+  reconcileInboxWithConversationUnread: (
+    conversations: Array<{ id: number; unread_count?: number; unreadCount?: number }>
+  ) => void;
 }
 
 const useChatStore = create<ChatStore>()(
@@ -187,6 +231,8 @@ const useChatStore = create<ChatStore>()(
     lastSeenById: {},
     statusById: {},
     viewingConversationId: null,
+    unreadByConversationId: {},
+    unreadTotal: 0,
     // Connection methods
     connect: async () => {
       const state = get();
@@ -208,15 +254,12 @@ const useChatStore = create<ChatStore>()(
       });
 
       try {
-        const userStore = useUserStore.getState();
-        const accessToken = userStore.accessToken;
-
-        if (!accessToken) {
-          throw new Error('No access token available');
+        if (!useUserStore.getState().isLoggedIn) {
+          throw new Error('Not authenticated');
         }
 
         const { getChatWsUrl } = await import('@/config/api');
-        const ws = new WebSocket(getChatWsUrl(accessToken));
+        const ws = new WebSocket(getChatWsUrl());
 
         ws.onopen = () => {
           set({
@@ -246,8 +289,12 @@ const useChatStore = create<ChatStore>()(
               case 'connection.established': {
                 const payload = data.payload;
                 const payloadObj = asRecord(payload);
-                const notifications = inboxListFromPayload(payload);
-                let onlineIds = firstNumberArray(
+                let notifications = inboxListFromPayload(payload);
+                const viewing = get().viewingConversationId;
+                if (viewing != null) {
+                  notifications = markInboxRead(notifications, viewing);
+                }
+                const onlineIds = firstNumberArray(
                   payloadObj.online_user_ids,
                   payloadObj.online_member_ids,
                   payloadObj.online,
@@ -315,9 +362,17 @@ const useChatStore = create<ChatStore>()(
                 const payload = (data.payload ?? {}) as ChatInboxNotification;
                 const convId = conversationIdOf(payload);
                 const viewing = get().viewingConversationId;
-                const nextPayload =
-                  convId != null && viewing === convId ? { ...payload, unread: false } : payload;
-                set({ notifications: [nextPayload, ...get().notifications] });
+                const isViewing = convId != null && viewing === convId;
+                const nextPayload = isViewing ? { ...payload, unread: false } : { ...payload, unread: true };
+                const unreadByConversationId = { ...get().unreadByConversationId };
+                if (convId != null && !isViewing) {
+                  unreadByConversationId[convId] = (unreadByConversationId[convId] ?? 0) + 1;
+                }
+                set({
+                  notifications: [nextPayload, ...get().notifications],
+                  unreadByConversationId,
+                  unreadTotal: sumUnread(unreadByConversationId),
+                });
                 break;
               }
               case 'error': {
@@ -331,7 +386,22 @@ const useChatStore = create<ChatStore>()(
               case 'conversation.updated': {
                 const updated = data.payload as API.Conversation | null | undefined;
                 if (updated && typeof updated.id === 'number') {
-                  set({ lastConversationUpdated: updated });
+                  const patch: Partial<ChatStore> = { lastConversationUpdated: updated };
+                  const rawUnread =
+                    (updated as { unread_count?: number }).unread_count ??
+                    (updated as { unreadCount?: number }).unreadCount;
+                  if (typeof rawUnread === 'number') {
+                    const unreadByConversationId = {
+                      ...get().unreadByConversationId,
+                      [updated.id]: Math.max(0, rawUnread),
+                    };
+                    patch.unreadByConversationId = unreadByConversationId;
+                    patch.unreadTotal = sumUnread(unreadByConversationId);
+                    if (rawUnread === 0) {
+                      patch.notifications = markInboxRead(get().notifications, updated.id);
+                    }
+                  }
+                  set(patch);
                 }
                 break;
               }
@@ -339,7 +409,14 @@ const useChatStore = create<ChatStore>()(
                 const payload = asRecord(data.payload);
                 const removedId = payload.id;
                 if (typeof removedId === 'number') {
-                  set({ lastConversationRemovedId: removedId });
+                  const unreadByConversationId = { ...get().unreadByConversationId };
+                  delete unreadByConversationId[removedId];
+                  set({
+                    lastConversationRemovedId: removedId,
+                    notifications: markInboxRead(get().notifications, removedId),
+                    unreadByConversationId,
+                    unreadTotal: sumUnread(unreadByConversationId),
+                  });
                 }
                 break;
               }
@@ -403,6 +480,10 @@ const useChatStore = create<ChatStore>()(
           isConnected: false,
           isConnecting: false,
           user: null,
+          notifications: [],
+          unreadByConversationId: {},
+          unreadTotal: 0,
+          viewingConversationId: null,
         });
       }
     },
@@ -411,7 +492,31 @@ const useChatStore = create<ChatStore>()(
     clearConversationRemoved: () => set({ lastConversationRemovedId: null }),
     setViewingConversationId: (id) => set({ viewingConversationId: id }),
     markConversationInboxRead: (conversationId) => {
-      set({ notifications: markInboxRead(get().notifications, conversationId) });
+      const unreadByConversationId = { ...get().unreadByConversationId, [conversationId]: 0 };
+      set({
+        notifications: markInboxRead(get().notifications, conversationId),
+        unreadByConversationId,
+        unreadTotal: sumUnread(unreadByConversationId),
+      });
+    },
+    reconcileInboxWithConversationUnread: (conversations) => {
+      const unreadByConversationId: Record<number, number> = {};
+      for (const c of conversations) {
+        if (typeof c?.id !== 'number') continue;
+        const count =
+          typeof c.unread_count === 'number'
+            ? c.unread_count
+            : typeof c.unreadCount === 'number'
+              ? c.unreadCount
+              : 0;
+        unreadByConversationId[c.id] = Number.isFinite(count) ? Math.max(0, count) : 0;
+      }
+      const next = reconcileInboxWithCounts(get().notifications, unreadByConversationId);
+      set({
+        notifications: next,
+        unreadByConversationId,
+        unreadTotal: sumUnread(unreadByConversationId),
+      });
     },
   }))
 );

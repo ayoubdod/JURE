@@ -14,6 +14,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import LogoLoading from "@/components/common/LogoLoading";
 import { JURIA_ENABLED } from "@/config/features";
 import { importWithRetry } from "@/lib/chunkLoad";
+import CookieConsentHost from "@/components/cookies/CookieConsentHost";
 import MarketingLocaleLayout, {
   LegacyMarketingRedirect,
 } from "@/marketing/MarketingLocale";
@@ -27,6 +28,7 @@ const lazyRoute = (load: () => Promise<{ default: ComponentType }>) =>
 const Landing = lazyRoute(() => import("./pages/Landing"));
 const About = lazyRoute(() => import("./pages/About"));
 const Features = lazyRoute(() => import("./pages/Features"));
+const Cookies = lazyRoute(() => import("./pages/Cookies"));
 const Privacy = lazyRoute(() => import("./pages/Privacy"));
 const Terms = lazyRoute(() => import("./pages/Terms"));
 const Status = lazyRoute(() => import("./pages/Status"));
@@ -71,10 +73,35 @@ const CalendarPage = lazyRoute(() => import("./pages/Calendar"));
 const TasksPage = lazyRoute(() => import("./pages/Tasks"));
 const AppointmentsPage = lazyRoute(() => import("./pages/Appointments"));
 const Settings = lazyRoute(() => import("./pages/Settings"));
+const SubscriptionPage = lazyRoute(() => import("./pages/Subscription"));
 const FinancePage = lazyRoute(() => import("./pages/finance/FinancePage"));
 const NotificationsPage = lazyRoute(() => import("./pages/notifications/NotificationsPage"));
 const EditTask = lazyRoute(() => import("./components/task/EditTask"));
 const Support = lazyRoute(() => import("./pages/Support"));
+const ClientLayout = lazyRoute(() => import("./layouts/ClientLayout"));
+const ClientHomePage = lazyRoute(() => import("./pages/client/ClientHomePage"));
+const ClientCasesPage = lazyRoute(() => import("./pages/client/ClientCasesPage"));
+const ClientCaseDetailPage = lazyRoute(() => import("./pages/client/ClientCaseDetailPage"));
+const ClientConsultationsPage = lazyRoute(() => import("./pages/client/ClientConsultationsPage"));
+const ClientConsultationNewPage = lazyRoute(() => import("./pages/client/ClientConsultationNewPage"));
+const ClientConsultationDetailPage = lazyRoute(() => import("./pages/client/ClientConsultationDetailPage"));
+const ClientMessagesPage = lazyRoute(() => import("./pages/client/ClientMessagesPage"));
+const ClientDocumentsPage = lazyRoute(() => import("./pages/client/ClientDocumentsPage"));
+const ClientNotificationsPage = lazyRoute(() => import("./pages/client/ClientNotificationsPage"));
+const ClientProfilePage = lazyRoute(() => import("./pages/client/ClientProfilePage"));
+const ConsultationRequestWorkspacePage = lazyRoute(
+  () => import("./pages/consultations/ConsultationRequestWorkspacePage"),
+);
+const LegacyConsultationsListRedirect = lazyRoute(() =>
+  import("./pages/consultations/LegacyConsultationsRedirect").then((m) => ({
+    default: m.LegacyConsultationsListRedirect,
+  })),
+);
+const LegacyConsultationDetailRedirect = lazyRoute(() =>
+  import("./pages/consultations/LegacyConsultationsRedirect").then((m) => ({
+    default: m.LegacyConsultationDetailRedirect,
+  })),
+);
 
 /** Public marketing page: no auth required, lazy-loaded. */
 const pub = (element: ReactNode) => (
@@ -84,8 +111,8 @@ const pub = (element: ReactNode) => (
 );
 
 /** Authenticated app page: auth required, lazy-loaded. */
-const app = (element: ReactNode) => (
-  <ProtectedRoute requireAuth={true}>
+const app = (element: ReactNode, audience: 'client' | 'staff' = 'staff') => (
+  <ProtectedRoute requireAuth={true} audience={audience}>
     <Suspense fallback={<div className="min-h-[50vh] bg-background" />}>{element}</Suspense>
   </ProtectedRoute>
 );
@@ -123,6 +150,7 @@ const LEGACY_MARKETING_SLUGS = [
   "contact",
   "pricing",
   "privacy",
+  "cookies",
   "terms",
   "status",
   "status/subscribe",
@@ -138,6 +166,7 @@ const RootLayout = () => (
   <>
     <ScrollRestoration />
     <Outlet />
+    <CookieConsentHost />
   </>
 );
 
@@ -164,6 +193,7 @@ const router = createBrowserRouter([
       { path: "legal-research", element: <Navigate to="../legal-ai" replace relative="path" /> },
       { path: "community", element: pub(<Community />) },
       { path: "privacy", element: pub(<Privacy />) },
+      { path: "cookies", element: pub(<Cookies />) },
       { path: "terms", element: pub(<Terms />) },
       { path: "status", element: pub(<Status />) },
       { path: "status/subscribe", element: pub(<StatusSubscribe />) },
@@ -227,6 +257,10 @@ const router = createBrowserRouter([
         element: app(<ConsultationsWorkspace />),
       },
       {
+        path: "cases/consultations/requests/:requestId",
+        element: app(<ConsultationRequestWorkspacePage />),
+      },
+      {
         path: "cases/consultations/:caseSlug",
         element: app(<CaseWorkspacePage />),
       },
@@ -285,10 +319,38 @@ const router = createBrowserRouter([
         path: "support",
         element: app(<Support />),
       },
+      { path: "subscription", element: app(<SubscriptionPage />) },
+      { path: "settings/subscription", element: <Navigate to="/dashboard/subscription" replace /> },
       { path: "settings", element: app(<Settings />) },
       { path: "messages", element: app(<Conversations />) },
       { path: "notifications", element: app(<NotificationsPage />) },
       { path: "help", element: <Navigate to="/dashboard/support" replace /> },
+      { path: "consultations", element: app(<LegacyConsultationsListRedirect />) },
+      { path: "consultations/:id", element: app(<LegacyConsultationDetailRedirect />) },
+    ],
+  },
+
+  {
+    path: "/client",
+    element: (
+      <Suspense fallback={<LogoLoading />}>
+        <ClientLayout />
+      </Suspense>
+    ),
+    children: [
+      { path: "", element: app(<ClientHomePage />, "client") },
+      { path: "cases", element: app(<ClientCasesPage />, "client") },
+      { path: "cases/:caseId", element: app(<ClientCaseDetailPage />, "client") },
+      { path: "consultations", element: app(<ClientConsultationsPage />, "client") },
+      { path: "consultations/new", element: app(<ClientConsultationNewPage />, "client") },
+      {
+        path: "consultations/:consultationId",
+        element: app(<ClientConsultationDetailPage />, "client"),
+      },
+      { path: "messages", element: app(<ClientMessagesPage />, "client") },
+      { path: "documents", element: app(<ClientDocumentsPage />, "client") },
+      { path: "notifications", element: app(<ClientNotificationsPage />, "client") },
+      { path: "profile", element: app(<ClientProfilePage />, "client") },
     ],
   },
 

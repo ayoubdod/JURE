@@ -12,7 +12,13 @@ function formatBadgeCount(n: number): string {
   return String(n);
 }
 
-export function NotificationBell() {
+export function NotificationBell({
+  viewAllTo = '/dashboard/notifications',
+  showModeMenu = true,
+}: {
+  viewAllTo?: string;
+  showModeMenu?: boolean;
+} = {}) {
   const {
     unreadCount,
     isDropdownOpen,
@@ -93,7 +99,9 @@ export function NotificationBell() {
         ) : null}
       </Button>
 
-      {showPanel ? <NotificationDropdown phase={phase} /> : null}
+      {showPanel ? (
+        <NotificationDropdown phase={phase} viewAllTo={viewAllTo} showModeMenu={showModeMenu} />
+      ) : null}
     </div>
   );
 }

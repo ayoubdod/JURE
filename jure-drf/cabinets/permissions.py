@@ -16,7 +16,7 @@ DEFAULT_ROLE_PERMISSIONS = {
         'clients.view', 'clients.create', 'clients.edit', 'clients.delete',
         'team.view', 'team.create', 'team.edit', 'team.delete', 'team.manage_roles',
         'library.view', 'library.create', 'library.edit', 'library.delete',
-        'settings.view', 'settings.edit',
+        'settings.view', 'settings.edit', 'billing.view', 'billing.manage',
         'conversations.view', 'conversations.create', 'conversations.edit', 'conversations.delete',
         'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.delete',
     ],
@@ -25,7 +25,7 @@ DEFAULT_ROLE_PERMISSIONS = {
         'clients.view', 'clients.create', 'clients.edit', 'clients.delete',
         'team.view', 'team.create', 'team.edit', 'team.delete', 'team.manage_roles',
         'library.view', 'library.create', 'library.edit', 'library.delete',
-        'settings.view', 'settings.edit',
+        'settings.view', 'settings.edit', 'billing.view', 'billing.manage',
         'conversations.view', 'conversations.create', 'conversations.edit', 'conversations.delete',
         'tasks.view', 'tasks.create', 'tasks.edit', 'tasks.delete',
     ],
@@ -201,6 +201,19 @@ class HasLibraryPermission(_HasLibraryCabinetPermission):
         ):
             return True
         return super().has_permission(request, view)
+
+
+class CanAccessConversations(BasePermission):
+    """Cabinet team RBAC, or portal clients (membership enforced in queryset/actions)."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not getattr(user, 'is_authenticated', False):
+            return False
+        if getattr(user, 'is_cabinet_member', False) or getattr(user, 'owned_cabinet', None):
+            return HasConversationsPermission().has_permission(request, view)
+        # Portal client of a cabinet
+        return bool(getattr(user, 'cabinet_id', None) and not getattr(user, 'is_cabinet_member', False))
 
 
 CONTENT_MANAGER_ROLES = frozenset({'OWNER', 'ADMIN'})

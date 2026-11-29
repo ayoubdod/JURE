@@ -51,6 +51,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { navigateToCase } from '@/lib/caseRoutes';
+import { getCaseType } from '@/services/case/caseType';
 import { CaseClientLabel } from '@/components/client/CaseClientLabel';
 import { eventBus } from '@/utils/eventBus';
 import {
@@ -203,10 +204,12 @@ const isCaseAssignedToUser = (c: API.Case, userId: number): boolean => {
 };
 
 const GENERAL_STATUSES = ['OPEN', 'CLOSED', 'IN_PROGRESS', 'CANCELLED', 'PENDING', 'ARCHIVED'] as const;
-const CONSULTATION_STATUSES = ['SCHEDULED', 'COMPLETED', 'NO_SHOW', 'CONVERTED_TO_CASE'] as const;
 const LITIGATION_ADMIN_STATUSES = ['SUBMITTED', 'APPROVED', 'REJECTED', 'URGENT'] as const;
 
-type CaseTypeFilter = 'ALL' | 'CONSULTATION' | 'LITIGATION' | 'ADMINISTRATIVE';
+type CaseTypeFilter = 'ALL' | 'LITIGATION' | 'ADMINISTRATIVE';
+
+const withoutConsultations = (rows: API.Case[]) =>
+  rows.filter((c) => getCaseType(c) !== 'CONSULTATION');
 type CasesTab = 'my' | 'all';
 
 const Q = { type: 'type', status: 'status', clientId: 'clientId', search: 'search', tab: 'tab' } as const;
@@ -316,7 +319,7 @@ const Cases = () => {
       ? (searchParams.get(Q.tab) as CasesTab)
       : 'my';
   const caseType = (searchParams.get(Q.type) as CaseTypeFilter) || 'ALL';
-  const validTypes: CaseTypeFilter[] = ['ALL', 'CONSULTATION', 'LITIGATION', 'ADMINISTRATIVE'];
+  const validTypes: CaseTypeFilter[] = ['ALL', 'LITIGATION', 'ADMINISTRATIVE'];
   const caseTypeFilter = validTypes.includes(caseType) ? caseType : 'ALL';
   const statusParam = searchParams.get(Q.status);
   const statusFilters = statusParam ? statusParam.split(',').filter(Boolean) : [];
@@ -326,6 +329,11 @@ const Cases = () => {
   const searchTerm = searchParams.get(Q.search) ?? '';
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
+
+  useEffect(() => {
+    if (searchParams.get(Q.type) !== 'CONSULTATION') return;
+    navigate('/dashboard/cases/consultations', { replace: true });
+  }, [searchParams, navigate]);
 
   useEffect(() => {
     const raw = searchParams.get('case');
@@ -407,8 +415,8 @@ const Cases = () => {
   }, [caseTypeFilter, statusFilters.length, clientIdFilter, debouncedSearchTerm]);
 
   const fetchAllCasesForStats = () => {
-    apiGetCases({ page_size: 1000 })
-      .then((res) => setAllCases(res.data?.results ?? []))
+    apiGetCases({ page_size: 1000, excludeCaseType: 'CONSULTATION' })
+      .then((res) => setAllCases(withoutConsultations(res.data?.results ?? [])))
       .catch(() => {
         // Stats are secondary; do not invent sample matters on failure.
         setAllCases([]);
@@ -418,17 +426,18 @@ const Cases = () => {
   useEffect(() => {
     setCasesIsLoading(true);
     setCasesLoadError(false);
-    const params: GetCasesParams = { page: 1, page_size: 1000 };
+    const params: GetCasesParams = { page: 1, page_size: 1000, excludeCaseType: 'CONSULTATION' };
     if (debouncedSearchTerm.trim()) params.search = debouncedSearchTerm.trim();
     if (caseTypeFilter !== 'ALL') {
       params.caseType = caseTypeFilter === 'ADMINISTRATIVE' ? 'ADMINISTRATIVE' : caseTypeFilter;
+      delete params.excludeCaseType;
     }
     if (statusFilters.length > 0) params.status = statusFilters.join(',');
     if (clientIdFilter != null) params.client = clientIdFilter;
 
     apiGetCases(params)
       .then((res) => {
-        const raw = res.data?.results ?? [];
+        const raw = withoutConsultations(res.data?.results ?? []);
         setFullFilteredCases(raw);
         setCasesLoadError(false);
       })
@@ -486,7 +495,7 @@ const Cases = () => {
   }, []);
 
   const openCreateCase = useCallback(() => {
-    caseModalRef.current?.show();
+    caseModalRef.current?.show(undefined, { excludeTypes: ['CONSULTATION'] });
   }, []);
 
   useShortcutAction('create-case', openCreateCase);
@@ -547,7 +556,6 @@ const Cases = () => {
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="ALL">{t.cases.filters.allTypes}</SelectItem>
-          <SelectItem value="CONSULTATION">{t.cases.filters.consultation}</SelectItem>
           <SelectItem value="LITIGATION">{t.cases.filters.litigation}</SelectItem>
           <SelectItem value="ADMINISTRATIVE">{t.cases.filters.administrative}</SelectItem>
         </SelectContent>
@@ -588,26 +596,6 @@ const Cases = () => {
                 ))}
               </div>
             </div>
-            {caseTypeFilter === 'CONSULTATION' && (
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                  {t.cases.filters.consultation}
-                </p>
-                <div className="flex flex-wrap gap-1">
-                  {CONSULTATION_STATUSES.map((s) => (
-                    <Button
-                      key={s}
-                      variant={statusFilters.includes(s) ? 'default' : 'outline'}
-                      size="sm"
-                      className="h-7 text-[11px]"
-                      onClick={() => handleStatusToggle(s)}
-                    >
-                      {enumPretty(s)}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
             <div>
               <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
                 {t.cases.filters.litigation} / {t.cases.typeLabels.admin}
@@ -972,11 +960,9 @@ const Cases = () => {
     filterChips.push({
       key: 'type',
       label:
-        caseTypeFilter === 'CONSULTATION'
-          ? t.cases.filters.consultation
-          : caseTypeFilter === 'LITIGATION'
-            ? t.cases.filters.litigation
-            : t.cases.filters.administrative,
+        caseTypeFilter === 'LITIGATION'
+          ? t.cases.filters.litigation
+          : t.cases.filters.administrative,
       onClear: () => updateUrlFilters({ [Q.type]: null }),
     });
   }

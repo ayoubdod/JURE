@@ -7,55 +7,9 @@ import {
 } from '@/services/case/litigationCourt';
 import type { AppMessages } from '@/i18n/messages/types';
 
-export type LitigationDetailSection =
-  | 'overview'
-  | 'caseDetails'
-  | 'parties'
-  | 'tasks'
-  | 'appointments'
-  | 'hearings'
-  | 'deadlines'
-  | 'documents'
-  | 'research'
-  | 'notes'
-  | 'finance'
-  | 'juria'
-  | 'activity';
-
-export const LITIGATION_DETAIL_SECTIONS: LitigationDetailSection[] = [
-  'overview',
-  'caseDetails',
-  'parties',
-  'tasks',
-  'appointments',
-  'hearings',
-  'deadlines',
-  'documents',
-  'research',
-  'notes',
-  'finance',
-  'juria',
-  'activity',
-];
-
-export function parseLitigationSection(raw: string | null): LitigationDetailSection {
-  if (raw === 'details') return 'caseDetails';
-  if (raw && LITIGATION_DETAIL_SECTIONS.includes(raw as LitigationDetailSection)) {
-    return raw as LitigationDetailSection;
-  }
-  return 'overview';
-}
-
 export function personName(u?: API.User | null) {
   if (!u) return '';
   return `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() || u.email || '';
-}
-
-export function initials(u?: API.User | null) {
-  if (!u) return '?';
-  const a = (u.first_name ?? '').trim().charAt(0);
-  const b = (u.last_name ?? '').trim().charAt(0);
-  return (`${a}${b}`.toUpperCase() || u.email?.charAt(0).toUpperCase() || '?');
 }
 
 export function attorneysOf(c: API.Case): API.User[] {
@@ -99,18 +53,22 @@ export function keyDeadlinesOf(c: API.Case): KeyDeadline[] {
     .filter((x): x is KeyDeadline => Boolean(x));
 }
 
-export function requiredDocumentsOf(c: API.Case): { label: string; completed: boolean }[] {
+export function requiredDocumentsOf(
+  c: API.Case,
+  untitledDocument: (count: number) => string = (n) => String(n)
+): { label: string; completed: boolean }[] {
   const raw = getCaseData(c, 'required_documents');
   if (!Array.isArray(raw)) return [];
   return raw.map((item, i) => {
+    const fallback = untitledDocument(i + 1);
     if (item && typeof item === 'object') {
       const row = item as { label?: unknown; completed?: unknown };
       return {
-        label: String(row.label ?? `Document ${i + 1}`),
+        label: String(row.label ?? fallback),
         completed: Boolean(row.completed),
       };
     }
-    return { label: String(item ?? `Document ${i + 1}`), completed: false };
+    return { label: String(item ?? fallback), completed: false };
   });
 }
 

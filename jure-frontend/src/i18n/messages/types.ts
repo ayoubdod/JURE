@@ -162,11 +162,14 @@ export interface AppMessages {
         profile: { title: string; description: string };
         organization: { title: string; description: string };
         consent: { title: string; description: string };
+        subscription: { title: string; description: string };
       };
       shell: {
         badge: string;
         heading: string;
         subtitle: string;
+        alreadyHaveAccount: string;
+        signIn: string;
       };
       jurisdiction: {
         headerTitle: string;
@@ -269,6 +272,32 @@ export interface AppMessages {
         submit: string;
         submitting: string;
         stepIndicator: string;
+      };
+      subscription: {
+        headerTitle: string;
+        headerSubtitle: string;
+        monthly: string;
+        annual: string;
+        annualHint: string;
+        perMonth: string;
+        perYear: string;
+        exclVat: string;
+        users: string;
+        storage: string;
+        credits: string;
+        recommended: string;
+        selected: string;
+        enterpriseCta: string;
+        enterprisePrice: string;
+        summaryTitle: string;
+        summaryEmpty: string;
+        trialNote: string;
+        loadError: string;
+        back: string;
+        submit: string;
+        submitting: string;
+        stepIndicator: string;
+        features: Record<string, string>;
       };
       verification: {
         title: string;
@@ -461,6 +490,120 @@ export interface AppMessages {
       rolesDesc: string;
       shortcuts: string;
       shortcutsDesc: string;
+      subscription: string;
+      subscriptionDesc: string;
+    };
+    billing: {
+      title: string;
+      subtitle: string;
+      status: string;
+      cycle: string;
+      renewal: string;
+      users: string;
+      storage: string;
+      allowance: string;
+      remaining: string;
+      trial: string;
+      trialDays: string;
+      history: string;
+      historyEmpty: string;
+      change: string;
+      cancel: string;
+      cancelScheduled: string;
+      paymentPending: string;
+      paymentPendingBody: string;
+      manageHint: string;
+      readOnly: string;
+      loadError: string;
+      statuses: Record<string, string>;
+      monthly: string;
+      annual: string;
+      exclVat: string;
+      contact: string;
+      bannerTitle: string;
+      bannerBody: string;
+      bannerManage: string;
+      center: {
+        overview: string;
+        plans: string;
+        storage: string;
+        credits: string;
+        billing: string;
+        start: string;
+        periodEnd: string;
+        pendingPlan: string;
+        includedStorage: string;
+        extraStorage: string;
+        totalStorage: string;
+        used: string;
+        available: string;
+        usage: string;
+        addStorage: string;
+        buyCredits: string;
+        pricePending: string;
+        oneTime: string;
+        requestSent: string;
+        reference: string;
+        payByTransfer: string;
+        taxNote: string;
+        pending: string;
+        paid: string;
+        failed: string;
+        cancelled: string;
+        confirmUpgrade: string;
+        confirmDowngrade: string;
+        downgradeBody: string;
+        upgradeBody: string;
+        currentPlan: string;
+        overLimit: string;
+        library: string;
+        cases: string;
+        juriaFiles: string;
+        monthlyAllowance: string;
+        monthlyUsed: string;
+        monthlyLeft: string;
+        purchasedLeft: string;
+        trialLeft: string;
+        totalCredits: string;
+        expires: string;
+        emptyBalance: string;
+        monthlyLow: string;
+        monthlyEmpty: string;
+        expiring: string;
+        noPackages: string;
+        historyInvoices: string;
+        historyPurchases: string;
+        noPurchases: string;
+        amountExcl: string;
+        features: string;
+        usersLabel: string;
+        storageLabel: string;
+        creditsLabel: string;
+        recommended: string;
+        enterprise: string;
+        levelWarning: string;
+        levelCritical: string;
+        levelFull: string;
+        buy: string;
+        close: string;
+        validity: string;
+        annualSave: string;
+        trialChange: string;
+        pendingRequests: string;
+        cancelRequest: string;
+        creditHistory: string;
+        monthlyUsage: string;
+        newLimits: string;
+        ledger: {
+          TRIAL_GRANT: string;
+          INCLUDED_GRANT: string;
+          PURCHASE_GRANT: string;
+          DEDUCTION: string;
+          RELEASE: string;
+          EXPIRY: string;
+          ADJUSTMENT: string;
+        };
+      };
     };
     saveChanges: string;
     savePreferences: string;
@@ -1436,6 +1579,7 @@ export interface AppMessages {
       newChat: string;
       conflictCheck: string;
       clauseLibrary: string;
+      deadlineCalculator: string;
       closeMatter: string;
       pageSearch: string;
       pageNew: string;
@@ -1578,6 +1722,50 @@ export interface AppMessages {
       institution: string;
       overdueOnly: string;
       allOption: string;
+      shell: {
+        groups: {
+          overview: string;
+          caseFile: string;
+          session: string;
+          dutyFile: string;
+          schedule: string;
+          work: string;
+          documents: string;
+          finance: string;
+          activity: string;
+          juria: string;
+        };
+        primaryCta: {
+          addHearingNone: string;
+          prepareHearing: string;
+          prepareHearingUpload: string;
+          reviewDeadlines: string;
+          addTask: string;
+          joinVideo: string;
+          convert: string;
+          addFollowUp: string;
+          editSession: string;
+          openChecklist: string;
+          addDeadline: string;
+          markCompleted: string;
+          markCompletedDatePassed: string;
+          openCase: string;
+          openCaseWithRef: string;
+        };
+        newMenu: string;
+        unsupportedType: string;
+        segmentsLabel: string;
+        navAttention: string;
+        /** Untitled required-doc fallback; interpolate {count}. */
+        documentUntitled: string;
+        overview: {
+          nextCritical: string;
+          needsAttention: string;
+          keyFacts: string;
+          noCritical: string;
+          nothingUrgent: string;
+        };
+      };
       consultation: {
         title: string;
         subtitle: string;
@@ -1651,6 +1839,35 @@ export interface AppMessages {
         paginationLabel: string;
         viewList: string;
         viewBoard: string;
+        unified: {
+          originPortal: string;
+          originCabinet: string;
+          requestKind: string;
+          stages: {
+            all: string;
+            received: string;
+            to_process: string;
+            to_confirm: string;
+            scheduled: string;
+            completed: string;
+            cancelled: string;
+          };
+          confirmRequest: string;
+          scheduleAppointment: string;
+          scheduleTitle: string;
+          scheduleHint: string;
+          confirmChatHint: string;
+          openScheduledCase: string;
+          preferredDatetime: string;
+          attachments: string;
+          originLabel: string;
+          requestDetailNav: string;
+          noAttachments: string;
+          schedulingSaved: string;
+          appointmentUpdated: string;
+          alreadyScheduled: string;
+          updateAppointment: string;
+        };
         detail: {
           back: string;
           edit: string;
@@ -1712,6 +1929,11 @@ export interface AppMessages {
           navLabel: string;
           hours: string;
           clientTypeUnknown: string;
+          openSession: string;
+          datePassed: string;
+          convertedToCase: string;
+          legalQuestion: string;
+          clientLabel: string;
           sections: {
             overview: string;
             administrative: string;
@@ -2042,23 +2264,6 @@ export interface AppMessages {
       documentsEmpty: string;
       notesEmpty: string;
       activityTitle: string;
-      tabs: {
-        overview: string;
-        consultation: string;
-        caseDetails: string;
-        parties: string;
-        administrative: string;
-        tasks: string;
-        appointments: string;
-        hearings: string;
-        deadlines: string;
-        documents: string;
-        research: string;
-        notes: string;
-        finance: string;
-        juria: string;
-        activity: string;
-      };
     };
     modal: {
       createTitle: string;
@@ -2128,6 +2333,7 @@ export interface AppMessages {
         followUpFailed: string;
         attachmentFailed: string;
         scheduleConflictTitle: string;
+        scheduleConflictPreviewHint: string;
         followUp: string;
         addFollowUp: string;
         noFollowUp: string;
@@ -2570,6 +2776,13 @@ export interface AppMessages {
     rangeSummary: string;
     rowsPerPage: string;
     viewClient: string;
+    sendInvitation: string;
+    sendingInvitation: string;
+    invitationPending: string;
+    invitationSentTitle: string;
+    invitationSentDescription: string;
+    invitationFailedTitle: string;
+    invitationFailedDescription: string;
     viewList: string;
     viewGrid: string;
     loadingClients: string;
@@ -2587,6 +2800,7 @@ export interface AppMessages {
       presentedBy: string;
       call: string;
       sendEmail: string;
+      sendInvitation: string;
       moreActions: string;
       overview: string;
       cases: string;
@@ -2976,6 +3190,13 @@ export interface AppMessages {
       conversationNumber: string;
       dueOn: string;
     };
+    agendaOf: string;
+    dayPanel: {
+      title: string;
+      count: string;
+      emptyToday: string;
+      emptyDay: string;
+    };
     fc: {
       today: string;
       month: string;
@@ -3195,6 +3416,10 @@ export interface AppMessages {
   dashboard: {
     greeting: string;
     subtitle: string;
+    subtitlePersonal: string;
+    subtitleCabinet: string;
+    todayDate: string;
+    roleContext: string;
     loadErrorTitle: string;
     loadErrorDescription: string;
     hideAnnouncement: string;
@@ -3207,6 +3432,128 @@ export interface AppMessages {
       totalClients: string;
       activeCases: string;
       tasksDue: string;
+    };
+    kpis: {
+      regionAria: string;
+      activeCases: string;
+      activeCasesHint: string;
+      activeCasesChange: string;
+      casesOpenedMtd: string;
+      casesOpenedMtdHint: string;
+      casesClosedMtd: string;
+      casesClosedMtdHint: string;
+      tasksDueToday: string;
+      tasksDueTodayHint: string;
+      tasksDueChange: string;
+      tasksOverdue: string;
+      tasksOverdueHint: string;
+      upcomingDeadlines7d: string;
+      upcomingDeadlines7dHint: string;
+      activeClients: string;
+      activeClientsHint: string;
+      wipAgingGt60: string;
+      wipAgingGt60Hint: string;
+    };
+    portfolio: {
+      title: string;
+      description: string;
+      byStatus: string;
+      byType: string;
+      byLawyer: string;
+      empty: string;
+      emptyBucket: string;
+      loading: string;
+    };
+    crm: {
+      title: string;
+      description: string;
+      staleMatters: string;
+      clientFollowUps: string;
+      daysIdle: string;
+      empty: string;
+      emptyStale: string;
+      emptyFollowUps: string;
+      loading: string;
+    };
+    team: {
+      title: string;
+      description: string;
+      totalOverdue: string;
+      unassigned: string;
+      empty: string;
+      loading: string;
+    };
+    conflictReview: {
+      title: string;
+      description: string;
+      pendingCount: string;
+      matches: string;
+      matterRef: string;
+      noMatter: string;
+      empty: string;
+      loading: string;
+    };
+    juriaAssist: {
+      title: string;
+      description: string;
+      generateBriefing: string;
+      loadingBriefing: string;
+      briefingHint: string;
+      askTitle: string;
+      askPlaceholder: string;
+      askCta: string;
+      asking: string;
+      askHint: string;
+      sources: string;
+      caveatsTitle: string;
+      disabled: string;
+      creditsExhausted: string;
+      errors: {
+        briefing: string;
+        ask: string;
+      };
+    };
+    attention: {
+      title: string;
+      description: string;
+      empty: string;
+      loading: string;
+      kinds: {
+        taskOverdue: string;
+        taskDueToday: string;
+        appointmentToday: string;
+        deadlineUpcoming: string;
+        other: string;
+      };
+    };
+    myDay: {
+      title: string;
+      description: string;
+      empty: string;
+      loading: string;
+      viewCalendar: string;
+      appointments: string;
+      tasksDueToday: string;
+      tasksOverdue: string;
+      upcomingDeadlines: string;
+      emptyAppointments: string;
+      emptyTasksDue: string;
+      emptyOverdue: string;
+      emptyDeadlines: string;
+      openAppointmentAria: string;
+      openTaskAria: string;
+      openDeadlineAria: string;
+      deadlineFallback: string;
+    };
+    financeSnapshot: {
+      title: string;
+      description: string;
+      invoiced: string;
+      collected: string;
+      outstanding: string;
+      overdue: string;
+      openFinance: string;
+      periodNote: string;
     };
     quickActions: {
       title: string;
@@ -3225,6 +3572,18 @@ export interface AppMessages {
       clauseLibraryDescription: string;
       closeMatterTitle: string;
       closeMatterDescription: string;
+    };
+    tools: {
+      title: string;
+      description: string;
+      deadlineCalculatorTitle: string;
+      deadlineCalculatorDescription: string;
+      juriaTitle: string;
+      juriaDescription: string;
+      conflictCheckTitle: string;
+      conflictCheckDescription: string;
+      researchNotesTitle: string;
+      researchNotesDescription: string;
     };
     recentCases: {
       title: string;
@@ -3424,10 +3783,26 @@ export interface AppMessages {
       description: string;
       toggleTag: string;
       empty: string;
+      loading: string;
+      uploadAria: string;
+      delete: string;
+      openMatterHint: string;
+      openCases: string;
       tags: {
         privileged: string;
         public: string;
         internal: string;
+      };
+      toasts: {
+        uploaded: string;
+        deleted: string;
+      };
+      errors: {
+        load: string;
+        upload: string;
+        tag: string;
+        delete: string;
+        forbidden: string;
       };
     };
     notebook: {
@@ -3545,6 +3920,8 @@ export interface AppMessages {
       all: string;
       unread: string;
       cases: string;
+      consultations: string;
+      documents: string;
       messages: string;
       tasks: string;
       appointments: string;
@@ -3576,6 +3953,7 @@ export interface AppMessages {
     loading: string;
     emptyUnread: string;
     emptyHint: string;
+    emptyHintPortal: string;
     pinned: string;
     viewAll: string;
     activityAria: string;
@@ -4712,6 +5090,10 @@ export interface AppMessages {
         libraryCount: string;
         teamCount: string;
         privacyNote: string;
+        privacyProtected: string;
+        privacyModeLabel: string;
+        privacyModeStandard: string;
+        privacyModePrivate: string;
       };
       overview: {
         project: string;
@@ -4769,6 +5151,15 @@ export interface AppMessages {
         aiInstructions: string;
         instructionsPlaceholder: string;
         save: string;
+        privacyMode: string;
+        privacyInherit: string;
+        privacyStandard: string;
+        privacyPseudonymized: string;
+        privacyPrivate: string;
+        privacyHint: string;
+        privacyPrivateHint: string;
+        revealIdentifiers: string;
+        revealFailed: string;
       };
       sources: {
         caseBtn: string;
@@ -4847,4 +5238,7 @@ export interface AppMessages {
       custom: string;
     };
   };
+  clientPortal: import('./clientPortal').ClientPortalMessages;
+  documentReading: import('./documentReading').DocumentReadingMessages;
+  cookies: import('./cookies').CookieMessages;
 }
