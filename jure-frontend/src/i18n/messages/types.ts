@@ -5073,6 +5073,7 @@ export interface AppMessages {
         emptyHint: string;
         thinking: string;
         sendFailed: string;
+        regenerateFailed: string;
         createArtifact: string;
       };
       context: {

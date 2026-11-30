@@ -116,7 +116,7 @@ def _format_hit_block(index: int, hit: dict[str, Any]) -> str:
     """Citation line from retrieval metadata only — never invent names/pages."""
     label = hit.get("citation_label") or hit.get("document") or "Document"
     page = hit.get("page")
-    if page and f"page {page}" not in label:
+    if page and f"page {page}" not in str(label):
         label = f"{label}, page {page}"
     meta = hit.get("metadata") or {}
     case_ref = meta.get("case_reference") or ""
@@ -124,10 +124,13 @@ def _format_hit_block(index: int, hit: dict[str, Any]) -> str:
     ocr_bit = ""
     if meta.get("extraction_note") == "OCR" or meta.get("extraction_method") == "OCR":
         ocr_bit = " [texte issu d'OCR — vérifier l'original en cas de doute]"
+    struct_bit = ""
+    if meta.get("hit_kind") == "structure" and meta.get("schema_id"):
+        struct_bit = f" [structured:{meta.get('schema_id')}]"
     header = (
         f"[{index}] {label}{case_bit} "
         f"(id={hit.get('document_id')}, type={hit.get('source_type')}, "
-        f"source_id={hit.get('source_id')}){ocr_bit}"
+        f"source_id={hit.get('source_id')}){ocr_bit}{struct_bit}"
     )
     body = hit.get("chunk") or ""
     return (

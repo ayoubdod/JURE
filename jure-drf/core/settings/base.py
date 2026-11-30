@@ -509,6 +509,14 @@ JURIA_EMBEDDING_MODEL = env.str(
     "JURIA_EMBEDDING_MODEL", default="intfloat/multilingual-e5-base"
 ).strip()
 
+# Phase 6.1 — token-efficient document intelligence (structured extract + retrieval).
+# Off by default; enable after benchmarks. No LLM structuring by default.
+JURIA_DOCINTEL_ENABLED = env.bool("JURIA_DOCINTEL_ENABLED", default=False)
+JURIA_STRUCTURE_LLM_ENABLED = env.bool("JURIA_STRUCTURE_LLM_ENABLED", default=False)
+JURIA_DOCINTEL_STRUCTURE_VERSION = env.str("JURIA_DOCINTEL_STRUCTURE_VERSION", default="6.1")
+JURIA_DOCINTEL_EVIDENCE_QUOTE_CHARS = env.int("JURIA_DOCINTEL_EVIDENCE_QUOTE_CHARS", default=400)
+JURIA_DOCINTEL_STRUCTURE_HIT_LIMIT = env.int("JURIA_DOCINTEL_STRUCTURE_HIT_LIMIT", default=6)
+
 # --------------------------------------------------------------------------------------
 # Logging
 # --------------------------------------------------------------------------------------
