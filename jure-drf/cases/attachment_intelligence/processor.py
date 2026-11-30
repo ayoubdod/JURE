@@ -142,6 +142,27 @@ def _process_claimed(
                     OcrStatus.COMPLETED if row.derived_ocr_file else OcrStatus.NOT_NEEDED
                 )
                 row.save(update_fields=["ocr_status", "modified"])
+            # Still attempt docintel when structures are pending / outdated.
+            try:
+                from cases.attachment_intelligence.docintel import run_docintel_for_intelligence
+                from cases.attachment_intelligence.docintel.metrics import docintel_enabled
+
+                if docintel_enabled() and (
+                    row.structure_status
+                    != CaseAttachmentIntelligence.StructureStatus.READY
+                    or not row.structures.exists()
+                ):
+                    pdf_for_intel = (
+                        _materialize_derived(row, workdir / "derived.pdf") or str(src)
+                    )
+                    run_docintel_for_intelligence(
+                        row.pk, force=False, pdf_path=pdf_for_intel
+                    )
+                    row.refresh_from_db()
+            except Exception:
+                logger.warning(
+                    "Docintel on unchanged skip failed intelligence_id=%s", row.pk
+                )
             return release_unchanged(row, content_hash=content_hash)
 
         try:
@@ -240,6 +261,18 @@ def _process_claimed(
                 "Embedding index skipped intelligence_id=%s",
                 row.pk,
             )
+
+        # Phase 6.1 — classify + deterministic structure (flagged off by default).
+        try:
+            from cases.attachment_intelligence.docintel import run_docintel_for_intelligence
+            from cases.attachment_intelligence.docintel.metrics import docintel_enabled
+
+            if docintel_enabled():
+                pdf_for_intel = derived_path if derived_path else str(src)
+                run_docintel_for_intelligence(row.pk, force=force, pdf_path=pdf_for_intel)
+                row.refresh_from_db()
+        except Exception:
+            logger.warning("Docintel skipped intelligence_id=%s", row.pk)
 
         _assert_original_untouched(attachment, original_name_before)
         return row

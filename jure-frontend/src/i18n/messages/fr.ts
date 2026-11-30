@@ -5587,6 +5587,7 @@ export const fr: AppMessages = {
         emptyHint: 'Le contexte autorisé est indiqué au-dessus du fil.',
         thinking: 'Juria réfléchit…',
         sendFailed: 'Message non envoyé',
+        regenerateFailed: 'Impossible de régénérer la réponse',
         createArtifact: 'Créer un artifact',
       },
       context: {

@@ -59,9 +59,13 @@ axiosInstance.interceptors.request.use(
   async (config) => {
     const method = (config.method || 'get').toLowerCase();
     if (MUTATING_METHODS.has(method)) {
-      const csrf = getCookie('csrftoken');
-      if (csrf) {
-        config.headers['X-CSRFToken'] = csrf;
+      // Cookie consent sets X-CSRFToken from the API JSON body. The API cookie
+      // lives on another site, so document.cookie here is a different secret.
+      // Replacing the header with it makes Django reject the token.
+      const explicit = config.headers.get?.('X-CSRFToken');
+      if (explicit == null || explicit === '') {
+        const csrf = getCookie('csrftoken');
+        if (csrf) config.headers.set('X-CSRFToken', csrf);
       }
     }
     config.headers['Accept-Language'] = document.documentElement.lang;

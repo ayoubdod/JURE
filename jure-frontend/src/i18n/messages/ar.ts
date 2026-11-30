@@ -5556,6 +5556,7 @@ export const ar: AppMessages = {
         emptyHint: 'يظهر السياق المصرّح به أعلى المحادثة.',
         thinking: 'جوريا تفكر…',
         sendFailed: 'لم يُرسل الرسالة',
+        regenerateFailed: 'تعذّر إعادة توليد الرد',
         createArtifact: 'إنشاء مخرج',
       },
       context: {

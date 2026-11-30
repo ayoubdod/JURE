@@ -69,13 +69,23 @@ def analyze_pdf(file_path: str) -> PdfAnalysis:
     # those pages still need OCR (full-file OCR would be too expensive).
     analyze_upto = max_pages if oversized else page_count
 
+    # Prefer PyMuPDF char counts when available (more reliable for digital vs scanned).
+    pymu_chars: dict[int, int] = {}
+    try:
+        from cases.attachment_intelligence.docintel.pymupdf_extract import extract_pdf_pages
+
+        for pe in extract_pdf_pages(file_path)[:analyze_upto]:
+            pymu_chars[pe.page_number] = pe.char_count
+    except Exception:
+        pymu_chars = {}
+
     pages: list[PageAnalysis] = []
     for index, page in enumerate(reader.pages[:analyze_upto], start=1):
         try:
             text = page.extract_text() or ""
         except Exception:
             text = ""
-        char_count = len(text.strip())
+        char_count = max(len(text.strip()), pymu_chars.get(index, 0))
         pages.append(
             PageAnalysis(
                 page=index,

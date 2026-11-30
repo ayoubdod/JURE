@@ -300,6 +300,16 @@ def retrieve_for_query(project: JuriaProject, query: str, *, limit: int | None =
     if limit is None:
         limit = _retrieval_limit(12)
 
+    # Phase 6.1 — structured-first when docintel is enabled; BM25 pages fill the rest.
+    structure_hits: list[dict[str, Any]] = []
+    try:
+        from juria.services.structure_retrieval import retrieve_structure_hits
+
+        structure_hits = retrieve_structure_hits(project, query)
+    except Exception:
+        logger.exception("Structure retrieval failed; falling back to page BM25")
+        structure_hits = []
+
     max_chunk = _max_chunk_chars()
     cabinet_id = getattr(project, "cabinet_id", None)
     candidates: list[dict[str, Any]] = []
@@ -410,34 +420,61 @@ def retrieve_for_query(project: JuriaProject, query: str, *, limit: int | None =
                 }
             )
 
-    if not candidates:
-        return []
-
-    scored = _score_candidates(query, candidates)
-    # Deduplicate near-identical passages (same doc + page + leading text),
-    # then diversify so one long memo/RFI cannot crowd out other READY docs.
+    # Seed with structure hits (already scored), then page BM25 fallback.
     deduped: list[dict[str, Any]] = []
     seen: set[tuple] = set()
     per_doc: dict[str, int] = {}
     max_per_doc = max(1, _max_hits_per_document())
-    leftovers: list[dict[str, Any]] = []
 
+    def _try_add(hit: dict[str, Any]) -> bool:
+        if hit.get("relevance", 0) <= 0:
+            return False
+        key = (
+            hit.get("document_id"),
+            hit.get("page"),
+            (hit.get("metadata") or {}).get("record_key")
+            or (hit.get("chunk") or "")[:160],
+        )
+        if key in seen:
+            return False
+        seen.add(key)
+        doc_id = str(hit.get("document_id") or "")
+        # Structure hits may exceed per-doc for multi-observation packs;
+        # still cap lightly so one sheet cannot dominate the whole prompt.
+        cap = max_per_doc + (2 if (hit.get("metadata") or {}).get("hit_kind") == "structure" else 0)
+        count = per_doc.get(doc_id, 0)
+        if count >= cap:
+            return False
+        per_doc[doc_id] = count + 1
+        deduped.append(hit)
+        return len(deduped) >= limit
+
+    for hit in structure_hits:
+        if _try_add(hit):
+            return deduped
+
+    if not candidates:
+        return deduped
+
+    scored = _score_candidates(query, candidates)
+    leftovers: list[dict[str, Any]] = []
     for hit in scored:
         if hit.get("relevance", 0) <= 0:
             continue
         key = (
             hit.get("document_id"),
             hit.get("page"),
-            (hit.get("chunk") or "")[:160],
+            (hit.get("metadata") or {}).get("record_key")
+            or (hit.get("chunk") or "")[:160],
         )
         if key in seen:
             continue
-        seen.add(key)
         doc_id = str(hit.get("document_id") or "")
         count = per_doc.get(doc_id, 0)
         if count >= max_per_doc:
             leftovers.append(hit)
             continue
+        seen.add(key)
         per_doc[doc_id] = count + 1
         deduped.append(hit)
         if len(deduped) >= limit:

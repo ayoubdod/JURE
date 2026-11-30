@@ -286,6 +286,38 @@ class CaseAttachmentIntelligence(TimeStampedModel):
     extracted_at = models.DateTimeField(null=True, blank=True)
     extraction_completed_at = models.DateTimeField(null=True, blank=True)
 
+    # Phase 6.1 — document intelligence classification / structuring
+    class DocumentType(models.TextChoices):
+        CONTRACT_GCOC = "CONTRACT_GCOC", "CONTRACT_GCOC"
+        RFI_LETTER = "RFI_LETTER", "RFI_LETTER"
+        FORMAL_INSTRUCTION = "FORMAL_INSTRUCTION", "FORMAL_INSTRUCTION"
+        TECHNICAL_REPORT = "TECHNICAL_REPORT", "TECHNICAL_REPORT"
+        OBSERVATION_SHEET = "OBSERVATION_SHEET", "OBSERVATION_SHEET"
+        UNKNOWN = "UNKNOWN", "UNKNOWN"
+
+    class StructureStatus(models.TextChoices):
+        PENDING = "PENDING", "PENDING"
+        READY = "READY", "READY"
+        FAILED = "FAILED", "FAILED"
+        SKIPPED = "SKIPPED", "SKIPPED"
+
+    document_type = models.CharField(
+        max_length=32,
+        choices=DocumentType.choices,
+        default=DocumentType.UNKNOWN,
+        db_index=True,
+        blank=True,
+    )
+    document_type_confidence = models.FloatField(null=True, blank=True)
+    structure_status = models.CharField(
+        max_length=16,
+        choices=StructureStatus.choices,
+        default=StructureStatus.PENDING,
+        db_index=True,
+    )
+    structure_version = models.CharField(max_length=16, blank=True, default="")
+    classification_meta = models.JSONField(default=dict, blank=True)
+
     class Meta:
         verbose_name = "Case attachment intelligence"
         verbose_name_plural = "Case attachment intelligence"
@@ -296,7 +328,7 @@ class CaseAttachmentIntelligence(TimeStampedModel):
 
 class CaseAttachmentPage(models.Model):
     """
-    Page-level extracted text for a case attachment (Phase 3).
+    Page-level extracted text for a case attachment (Phase 3 / 6.1).
 
     Stored in PostgreSQL (not embeddings). Trade-off vs private file storage:
     typical legal PDFs fit comfortably in PG TextFields and stay queryable /
@@ -307,6 +339,21 @@ class CaseAttachmentPage(models.Model):
     class ExtractionMethod(models.TextChoices):
         NATIVE = "NATIVE", "NATIVE"
         OCR = "OCR", "OCR"
+
+    class PageType(models.TextChoices):
+        TEXT = "TEXT", "TEXT"
+        TABLE = "TABLE", "TABLE"
+        MIXED = "MIXED", "MIXED"
+        FORM = "FORM", "FORM"
+        DRAWING = "DRAWING", "DRAWING"
+        COVER = "COVER", "COVER"
+        HANDWRITTEN = "HANDWRITTEN", "HANDWRITTEN"
+        BLANK = "BLANK", "BLANK"
+
+    class ContentKind(models.TextChoices):
+        DIGITAL = "DIGITAL", "DIGITAL"
+        SCANNED = "SCANNED", "SCANNED"
+        MIXED = "MIXED", "MIXED"
 
     intelligence = models.ForeignKey(
         CaseAttachmentIntelligence,
@@ -334,6 +381,21 @@ class CaseAttachmentPage(models.Model):
     )
     embedding_model = models.CharField(max_length=128, blank=True, default="")
     embedded_at = models.DateTimeField(null=True, blank=True)
+    # Phase 6.1
+    page_type = models.CharField(
+        max_length=16,
+        choices=PageType.choices,
+        default=PageType.TEXT,
+        blank=True,
+    )
+    content_kind = models.CharField(
+        max_length=16,
+        choices=ContentKind.choices,
+        default=ContentKind.DIGITAL,
+        blank=True,
+    )
+    layout_meta = models.JSONField(default=dict, blank=True)
+    tables_json = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["page_number"]
@@ -352,6 +414,85 @@ class CaseAttachmentPage(models.Model):
 
     def __str__(self) -> str:
         return f"Page({self.intelligence_id}, p={self.page_number})"
+
+
+class CaseAttachmentStructure(models.Model):
+    """
+    Phase 6.1 — deterministic structured records derived from READY pages.
+
+    One row per logical record (clause, RFI, observation, …). Original files
+    are never mutated; payloads are facts only (no LLM prose).
+    """
+
+    class ExtractionMethod(models.TextChoices):
+        TABLE = "TABLE", "TABLE"
+        RULE = "RULE", "RULE"
+        OCR = "OCR", "OCR"
+        LLM = "LLM", "LLM"  # reserved; unused by default in 6.1
+
+    intelligence = models.ForeignKey(
+        CaseAttachmentIntelligence,
+        on_delete=models.CASCADE,
+        related_name="structures",
+    )
+    schema_id = models.CharField(max_length=64, db_index=True)
+    record_key = models.CharField(max_length=255, db_index=True)
+    payload = models.JSONField(default=dict, blank=True)
+    source_pages = models.JSONField(default=list, blank=True)
+    extraction_method = models.CharField(
+        max_length=16,
+        choices=ExtractionMethod.choices,
+        default=ExtractionMethod.RULE,
+    )
+    confidence = models.FloatField(null=True, blank=True)
+    content_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["intelligence", "schema_id"],
+                name="cases_attstruct_schema_idx",
+            ),
+            models.Index(
+                fields=["intelligence", "record_key"],
+                name="cases_attstruct_key_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["intelligence", "schema_id", "record_key"],
+                name="uniq_case_attachment_structure_key",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Structure({self.intelligence_id}, {self.schema_id}, {self.record_key})"
+
+
+class DocumentIntelligenceMetric(models.Model):
+    """Phase 6.1 — lightweight timing / token metrics for docintel stages."""
+
+    cabinet_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    attachment_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    intelligence_id = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    stage = models.CharField(max_length=32, db_index=True)
+    duration_ms = models.PositiveIntegerField(default=0)
+    page_count = models.PositiveIntegerField(null=True, blank=True)
+    tokens_in = models.PositiveIntegerField(null=True, blank=True)
+    tokens_out = models.PositiveIntegerField(null=True, blank=True)
+    success = models.BooleanField(default=True)
+    meta = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["stage", "created_at"], name="cases_docintel_stg_crt_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"DocIntelMetric({self.stage}, att={self.attachment_id})"
 
 
 class CaseClientUpdate(TimeStampedModel):

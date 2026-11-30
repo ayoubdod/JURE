@@ -28,9 +28,13 @@ export function getJuriaErrorMessage(err: unknown): string {
     return copy.server;
   }
   if (status === 401 || status === 402 || status === 429 || status === 502) {
-    return typeof data?.error === 'string'
-      ? localizeApiMessage(data.error, copy.apiUnavailable)
-      : copy.apiUnavailable;
+    if (typeof data?.detail === 'string') {
+      return localizeApiMessage(data.detail, data.detail);
+    }
+    if (typeof data?.error === 'string') {
+      return localizeApiMessage(data.error, copy.apiUnavailable);
+    }
+    return copy.apiUnavailable;
   }
   if (status === 504) {
     return typeof data?.error === 'string'

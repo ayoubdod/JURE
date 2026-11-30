@@ -5556,6 +5556,7 @@ export const en: AppMessages = {
         emptyHint: 'Authorized context is shown above the thread.',
         thinking: 'Juria is thinking…',
         sendFailed: 'Message not sent',
+        regenerateFailed: 'Could not regenerate the reply',
         createArtifact: 'Create artifact',
       },
       context: {

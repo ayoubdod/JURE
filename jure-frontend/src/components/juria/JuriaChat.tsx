@@ -269,7 +269,14 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
                 }}
                 onCancelEdit={() => setEditingId(null)}
                 onSaveEdit={() => {
-                  void editMessage(m.id, editText, language).then(() => setEditingId(null));
+                  void editMessage(m.id, editText, language)
+                    .then(() => setEditingId(null))
+                    .catch((e) => {
+                      const msg = getJuriaErrorMessage(e);
+                      if (msg) {
+                        toast({ title: chat.regenerateFailed, description: msg, variant: 'destructive' });
+                      }
+                    });
                 }}
                 onDelete={() => {
                   if (!window.confirm(chat.deleteMessageConfirm)) return;
@@ -278,7 +285,13 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
                 onRegenerate={() => {
                   const parentId = m.parentMessageId || messages.filter((x) => x.role === 'user' && x.createdAt <= m.createdAt).pop()?.id;
                   const parent = messages.find((x) => x.id === parentId);
-                  if (parent) void editMessage(parent.id, parent.content, language);
+                  if (!parent) return;
+                  void editMessage(parent.id, parent.content, language).catch((e) => {
+                    const msg = getJuriaErrorMessage(e);
+                    if (msg) {
+                      toast({ title: chat.regenerateFailed, description: msg, variant: 'destructive' });
+                    }
+                  });
                 }}
                 onCreateArtifact={(bodyText) => {
                   // Prefer revealed (reidentified) text when the user already clicked Reveal.
