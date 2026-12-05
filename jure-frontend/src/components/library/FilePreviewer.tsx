@@ -150,12 +150,22 @@ export const FilePreviewer: React.FC<FilePreviewerProps> = ({
   const [imageZoom, setImageZoom] = useState(1);
 
   const handleDownload = () => {
-    const a = window.document.createElement('a');
-    a.href = resolvedUrl;
-    a.download = title || fileBasename(fileName || fileUrl) || 'download';
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.click();
+    const name = title || fileBasename(fileName || fileUrl) || 'download';
+    void (async () => {
+      const blob =
+        sniffedBlob ||
+        (await fetchMedia(resolvedUrl).then((res) => {
+          if (!res.ok) throw new Error(`Failed to fetch (${res.status})`);
+          return res.blob();
+        }));
+      const objectUrl = URL.createObjectURL(blob);
+      const a = window.document.createElement('a');
+      a.href = objectUrl;
+      a.download = name;
+      a.rel = 'noopener';
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    })();
   };
 
   // Download routes have no extension (/documents/34/download/). Read the bytes once.

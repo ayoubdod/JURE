@@ -8,7 +8,7 @@ from django.http import QueryDict
 from django.urls import reverse
 
 from commons.models import Tag
-from core.downloads import absolute_api_url
+from core.media_urls import versioned_api_url
 from core.uploads import validate_safe_upload_extension
 from core.utils import is_valid_slug
 from jurisdictions.constants import VisibilityScope
@@ -484,9 +484,10 @@ class DocumentSerializer(serializers.ModelSerializer):
 
         if getattr(instance, "file", None):
             request = self.context.get("request") if hasattr(self, "context") and self.context else None
-            data["file"] = absolute_api_url(
+            data["file"] = versioned_api_url(
                 request,
                 reverse("library:document-download", kwargs={"pk": instance.pk}),
+                instance.file,
             )
 
         data["recent_window_days"] = LAST_ADDED_DAYS

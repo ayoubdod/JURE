@@ -113,25 +113,29 @@ const AudioControl: React.FC<AudioControlProps> = ({
     if (audio.readyState >= 1) handleLoaded();
 
     let cancelled = false;
-    if (!fromKnownDuration(durationMs) && (!Number.isFinite(audio.duration) || audio.duration === Infinity)) {
-      void (async () => {
-        try {
-          const response = await fetch(audioSrc);
-          if (!response.ok) return;
-          const blob = await response.blob();
-          const blobDuration = await getBlobDuration(blob);
-          if (!cancelled && Number.isFinite(blobDuration) && blobDuration > 0) {
-            applyDuration(blobDuration);
-          }
-        } catch (error) {
-          devError('Error loading audio duration:', error);
-          if (!cancelled) setIsLoading(false);
+    let objectUrl = '';
+    void (async () => {
+      try {
+        const response = await fetch(audioSrc, { credentials: 'include' });
+        if (!response.ok || cancelled) return;
+        const blob = await response.blob();
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        audio.src = objectUrl;
+        if (fromKnownDuration(durationMs)) return;
+        const blobDuration = await getBlobDuration(blob);
+        if (!cancelled && Number.isFinite(blobDuration) && blobDuration > 0) {
+          applyDuration(blobDuration);
         }
-      })();
-    }
+      } catch (error) {
+        devError('Error loading audio:', error);
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
 
     return () => {
       cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
       audio.removeEventListener('loadedmetadata', handleLoaded);
       audio.removeEventListener('durationchange', handleLoaded);
       audio.removeEventListener('timeupdate', handleTimeUpdate);
@@ -213,7 +217,7 @@ const AudioControl: React.FC<AudioControlProps> = ({
       role="group"
       aria-label={t.conversations.voiceNoteAria}
     >
-      <audio ref={audioRef} src={audioSrc} preload="metadata" />
+      <audio ref={audioRef} preload="metadata" />
 
       {/* Play + waveform on one aligned row */}
       <div className="flex min-w-0 items-center gap-2.5">

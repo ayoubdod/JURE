@@ -6,7 +6,7 @@ from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from cases.models import Case
-from core.downloads import absolute_api_url
+from core.media_urls import versioned_api_url
 from core.uploads import validate_safe_upload_extension
 from tasks.models import Appointment, Task
 
@@ -40,21 +40,23 @@ class AttachmentSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         request = self.context.get("request") if hasattr(self, "context") else None
         if instance.file:
-            data["file"] = absolute_api_url(
+            data["file"] = versioned_api_url(
                 request,
                 reverse(
                     "chat-messages-download-attachment",
                     kwargs={"attachment_id": instance.pk},
                 ),
+                instance.file,
             )
         if instance.thumbnail:
-            data["thumbnail"] = absolute_api_url(
+            data["thumbnail"] = versioned_api_url(
                 request,
                 reverse(
                     "chat-messages-download-attachment",
                     kwargs={"attachment_id": instance.pk},
                 )
                 + "?thumbnail=1",
+                instance.thumbnail,
             )
         return data
 

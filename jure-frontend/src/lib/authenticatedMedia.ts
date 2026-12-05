@@ -28,6 +28,21 @@ export async function fetchAuthenticatedMediaBlob(url: string): Promise<Blob> {
   return res.blob();
 }
 
+/** Open a private file in a new tab. A plain link does not send the login cookie. */
+export async function openAuthenticatedFile(url: string): Promise<void> {
+  const blob = await fetchAuthenticatedMediaBlob(url);
+  const objectUrl = URL.createObjectURL(blob);
+  const win = window.open(objectUrl, '_blank', 'noopener,noreferrer');
+  if (!win) {
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.click();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+}
+
 export function useAuthenticatedObjectUrl(url: string | null | undefined): string | undefined {
   const resolved = resolveBackendUrl(url);
   const [objectUrl, setObjectUrl] = useState<string | undefined>();
