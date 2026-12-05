@@ -16,6 +16,7 @@ import {
 import TaskUpdateModal, { TaskUpdateModalRef } from '@/components/task/TaskUpdateModal';
 import AppointmentUpdateModal, { AppointmentUpdateModalRef } from '@/components/appointments/AppointmentUpdateModal';
 import type { Appointment } from '@/services/appointment/api';
+import { subscribeProfileMedia } from '@/hooks/useCabinetMemberDirectory';
 import { invalidateUserWorkspaceCache } from '@/utils/userWorkspaceCache';
 import {
   apiListConversations,
@@ -155,6 +156,10 @@ const ConversationsPage: React.FC = () => {
   useEffect(() => {
     loadConversations();
   }, []);
+
+  useEffect(() => {
+    return subscribeProfileMedia(() => loadConversations(undefined, true));
+  }, [loadConversations]);
 
   useEffect(() => {
     if (!useUserStore.getState().isLoggedIn) return;

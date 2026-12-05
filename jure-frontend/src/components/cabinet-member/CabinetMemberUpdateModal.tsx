@@ -51,6 +51,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useAppTranslation, localizeApiMessage } from '@/i18n';
 import { useToast } from '@/hooks/use-toast';
+import { invalidateCabinetMemberDirectory } from '@/hooks/useCabinetMemberDirectory';
 import useUserStore from '@/stores/userStore';
 
 const ALL_ROLES: API.Role[] = ['VIEWER', 'ASSISTANT', 'LAWYER', 'MANAGER', 'ADMIN', 'OWNER'];
@@ -231,6 +232,7 @@ const CabinetMemberUpdateModal = forwardRef<
         },
       });
     }
+    invalidateCabinetMemberDirectory();
     onSuccess?.(merged);
   };
 

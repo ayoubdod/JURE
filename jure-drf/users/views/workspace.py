@@ -25,15 +25,17 @@ USER_MEDIA_FIELDS = {
 }
 
 
-def _can_download_user_media(request_user: User, target: User) -> bool:
-    if request_user.id == target.id:
+def _can_download_user_media(request_user: User, target: User, field: str) -> bool:
+    if request_user.id == target.id or request_user.is_staff:
         return True
     if not _user_shares_cabinet(request_user, target):
         return False
+    # Profile photos are visible to the whole cabinet. Identity documents stay restricted.
+    if field == "image":
+        return True
     return (
         getattr(request_user, "role", None) in (User.Role.OWNER, User.Role.ADMIN)
         or request_user.is_cabinet_owner()
-        or request_user.is_staff
     )
 
 
@@ -42,7 +44,7 @@ def _can_download_user_media(request_user: User, target: User) -> bool:
 def user_media_download(request, pk, field):
     target = get_object_or_404(User, pk=pk)
     model_field = USER_MEDIA_FIELDS.get(field)
-    if model_field is None or not _can_download_user_media(request.user, target):
+    if model_field is None or not _can_download_user_media(request.user, target, model_field):
         return Response({"detail": "Not found."}, status=404)
     file_field = getattr(target, model_field, None)
     return serve_file_field(request, file_field)

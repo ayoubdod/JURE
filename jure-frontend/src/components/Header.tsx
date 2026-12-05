@@ -27,6 +27,7 @@ import { apiGetTasks } from '@/services/task/api';
 import { useAppTranslation, intlLocale } from '@/i18n';
 import { useTheme } from '@/hooks/useTheme';
 import UserAvatar, { getPersonImage } from '@/components/common/UserAvatar';
+import { useAuthenticatedObjectUrl } from '@/lib/authenticatedMedia';
 import GroupChatIcon from '@/components/chat/GroupChatIcon';
 import { apiListConversations, apiMarkConversationRead } from '@/services/conversations/api';
 import { useCabinetMemberDirectory } from '@/hooks/useCabinetMemberDirectory';
@@ -57,6 +58,7 @@ const Header = () => {
   const location = useLocation();
   const logoutModalRef = useRef<LogoutModalRef>(null);
   const { user } = useUserStore();
+  const firmLogoSrc = useAuthenticatedObjectUrl(user?.logo);
   const chatStore = useChatStore();
   const { t, tf, lang } = useAppTranslation();
   const { themeChoice, setTheme } = useTheme();
@@ -404,10 +406,10 @@ const Header = () => {
           </Button>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-              {organizationName && user?.logo && (
-                <img 
-                  key={user.logo_version || user.logo}
-                  src={user.logo_version ? `${user.logo}${user.logo.includes('?') ? '&' : '?'}t=${user.logo_version}` : user.logo}
+              {organizationName && firmLogoSrc && (
+                <img
+                  key={firmLogoSrc}
+                  src={firmLogoSrc}
                   alt={tf(t.header.orgLogo, { name: organizationName })}
                   className="h-6 w-6 sm:h-7 sm:w-7 object-contain rounded shrink-0"
                 />

@@ -1,6 +1,8 @@
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
+from core.media_urls import cabinet_logo_url
+
 from ..models import Cabinet
 
 
@@ -35,4 +37,10 @@ class CabinetSerializer(ModelSerializer):
     def get_jurisdiction_code(self, obj):
         jur = getattr(obj, "jurisdiction", None)
         return getattr(jur, "code", None)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request") if self.context else None
+        data["logo"] = cabinet_logo_url(request, instance)
+        return data
 

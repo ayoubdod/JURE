@@ -5,6 +5,8 @@ from rest_flex_fields.serializers import FlexFieldsModelSerializer
 from rest_framework import serializers
 from rest_framework.serializers import ModelSerializer
 
+from core.media_urls import user_image_url
+
 from ..permissions import get_role_permissions
 
 User = get_user_model()
@@ -44,6 +46,12 @@ class CabinetMemberSerializer(FlexFieldsModelSerializer):
             'assigned_cases': ('cases.serializers.CaseSerializer', {'many': True}),
             'documents': ('library.serializers.DocumentSerializer', {'many': True}),
         }
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request") if self.context else None
+        data["image"] = user_image_url(request, instance)
+        return data
 
     def get_permissions(self, obj:User):
         """Return list of permissions for this member based on their role"""

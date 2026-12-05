@@ -11,6 +11,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { PhoneInput } from '@/components/ui/phone-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { invalidateCabinetMemberDirectory } from '@/hooks/useCabinetMemberDirectory';
+import { useAuthenticatedObjectUrl } from '@/lib/authenticatedMedia';
 import { apiUpdateUser, apiUpdateUserImage, apiUpdateCabinet } from '@/services/auth/api';
 import { apiGetMyCabinetMember } from '@/services/cabinet-member/api';
 import useUserStore from '@/stores/userStore';
@@ -66,6 +68,8 @@ export default function AccountProfileForm() {
   const [photoUrl, setPhotoUrl] = useState(user?.image || '');
   const [logoIsUploading, setLogoIsUploading] = useState(false);
   const [logoUrl, setLogoUrl] = useState(user?.logo || '');
+  const photoSrc = useAuthenticatedObjectUrl(photoUrl);
+  const logoSrc = useAuthenticatedObjectUrl(logoUrl);
   const [member, setMember] = useState<API.CabinetMember | null>(null);
 
   useEffect(() => {
@@ -312,6 +316,7 @@ export default function AccountProfileForm() {
       const response = await apiUpdateUserImage(file);
       useUserStore.setState({ user: response.data });
       setPhotoUrl(response.data.image);
+      invalidateCabinetMemberDirectory();
       toast({
         title: t.settings.toasts.photoUpdatedTitle,
         description: t.settings.toasts.photoUpdatedDesc,
@@ -364,6 +369,7 @@ export default function AccountProfileForm() {
         ? `${cabinet.logo}${cabinet.logo.includes('?') ? '&' : '?'}t=${logoVersion}`
         : '';
       setLogoUrl(newLogoUrl);
+      invalidateCabinetMemberDirectory();
       toast({
         title: t.settings.toasts.logoUpdatedTitle,
         description: t.settings.toasts.logoUpdatedDesc,
@@ -506,7 +512,7 @@ export default function AccountProfileForm() {
             )}
           >
             <Avatar className="h-full w-full">
-              <AvatarImage src={photoUrl} alt={displayName} className="object-cover" />
+              <AvatarImage src={photoSrc || photoUrl} alt={displayName} className="object-cover" />
               <AvatarFallback className="bg-transparent text-lg font-semibold">{initials}</AvatarFallback>
             </Avatar>
             <span className="absolute inset-0 flex items-center justify-center bg-slate-900/45 opacity-0 transition-opacity group-hover:opacity-100">
@@ -607,7 +613,7 @@ export default function AccountProfileForm() {
                 aria-label={logoUrl ? t.settings.changeLogo : t.settings.uploadLogo}
               >
                 {logoUrl ? (
-                  <img src={logoUrl} alt={t.settings.logoAlt} className="h-full w-full object-contain" />
+                  <img src={logoSrc || logoUrl} alt={t.settings.logoAlt} className="h-full w-full object-contain" />
                 ) : (
                   <Building2 className="h-6 w-6 text-[#64499D] dark:text-[#CFC2FF]" />
                 )}

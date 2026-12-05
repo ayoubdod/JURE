@@ -482,9 +482,9 @@ class CallSignalingMixin:
                         name = f"Member {u.pk}"
                 image = None
                 try:
-                    img = getattr(u, "image", None)
-                    if img:
-                        image = getattr(img, "url", None) or str(img)
+                    from core.media_urls import user_image_url
+
+                    image = user_image_url(None, u)
                 except Exception:
                     image = None
                 out.append(
