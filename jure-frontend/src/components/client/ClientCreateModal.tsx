@@ -22,7 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PhoneInput } from '@/components/ui/phone-input';
-import { Building2, Check, Loader2, Mail, MapPin, User, X } from 'lucide-react';
+import { Building2, Check, Landmark, Loader2, Mail, MapPin, User, Users, X } from 'lucide-react';
 import { apiCreateClient } from '@/services/client/api';
 import * as yup from 'yup';
 import { Resolver, useForm, type UseFormRegisterReturn, type UseFormReturn } from 'react-hook-form';
@@ -34,6 +34,13 @@ import { cn } from '@/lib/utils';
 import { useAppTranslation } from '@/i18n';
 import { useToast } from '@/hooks/use-toast';
 import { devError } from '@/utils/devLog';
+import {
+  CLIENT_TYPES,
+  clientTypeLabel,
+  isOrgClientType,
+  normalizeClientType,
+  type ClientTypeValue,
+} from '@/utils/clientType';
 import {
   CLIENT_INPUT_CLASS,
   CLIENT_PHONE_CLASS,
@@ -79,16 +86,19 @@ const ClientCreateModal = forwardRef<ClientCreateModalRef, ClientCreateModalProp
     const schema = useMemo(
       () =>
         yup.object({
-          client_type: yup.string().oneOf(['INDIVIDUAL', 'COMPANY']).default('INDIVIDUAL'),
+          client_type: yup
+            .string()
+            .oneOf([...CLIENT_TYPES])
+            .default('INDIVIDUAL'),
           first_name: yup.string().when('client_type', {
-            is: 'COMPANY',
+            is: (v: string) => isOrgClientType(v),
             then: (s) =>
               s.trim().required(t.clients.validation.contactPersonRequired).min(2, t.clients.validation.firstNameMin),
             otherwise: (s) =>
               s.trim().required(t.clients.validation.firstNameRequired).min(2, t.clients.validation.firstNameMin),
           }),
           last_name: yup.string().when('client_type', {
-            is: 'COMPANY',
+            is: (v: string) => isOrgClientType(v),
             then: (s) =>
               s.trim().required(t.clients.validation.companyNameRequired).min(2, t.clients.validation.lastNameMin),
             otherwise: (s) =>
@@ -134,8 +144,8 @@ const ClientCreateModal = forwardRef<ClientCreateModalRef, ClientCreateModalProp
       defaultValues: DEFAULT_VALUES,
     });
 
-    const clientType = mainForm.watch('client_type') || 'INDIVIDUAL';
-    const isCompany = clientType === 'COMPANY';
+    const clientType = normalizeClientType(mainForm.watch('client_type'));
+    const isOrg = isOrgClientType(clientType);
 
     const resetLocalState = () => {
       mainForm.reset(DEFAULT_VALUES);
@@ -160,7 +170,7 @@ const ClientCreateModal = forwardRef<ClientCreateModalRef, ClientCreateModalProp
       if (!isOpen) return;
       const timer = window.setTimeout(() => firstFieldRef.current?.focus(), 40);
       return () => window.clearTimeout(timer);
-    }, [isOpen, isCompany]);
+    }, [isOpen, isOrg]);
 
     const fieldError = (name: keyof API.ClientCreateForm) =>
       mainForm.formState.errors[name]?.message as string | undefined;
@@ -227,7 +237,7 @@ const ClientCreateModal = forwardRef<ClientCreateModalRef, ClientCreateModalProp
     };
 
     const onInvalid = () => {
-      const order: (keyof API.ClientCreateForm)[] = isCompany
+      const order: (keyof API.ClientCreateForm)[] = isOrg
         ? ['last_name', 'first_name', 'email', 'phone', 'address', 'ice', 'fiscal_if']
         : ['first_name', 'last_name', 'email', 'phone', 'address', 'ice', 'fiscal_if'];
       const first = order.find((key) => mainForm.formState.errors[key]);
@@ -327,7 +337,7 @@ const ClientCreateModal = forwardRef<ClientCreateModalRef, ClientCreateModalProp
                 <ClientProfileFields
                   formId={formId}
                   t={t}
-                  isCompany={isCompany}
+                  clientType={clientType}
                   isBusy={isBusy}
                   fieldError={fieldError}
                   mainForm={mainForm}
@@ -381,7 +391,7 @@ export default ClientCreateModal;
 export function ClientProfileFields({
   formId,
   t,
-  isCompany,
+  clientType,
   isBusy,
   fieldError,
   mainForm,
@@ -391,7 +401,7 @@ export function ClientProfileFields({
 }: {
   formId: string;
   t: ReturnType<typeof useAppTranslation>['t'];
-  isCompany: boolean;
+  clientType: ClientTypeValue;
   isBusy: boolean;
   fieldError: (name: keyof API.ClientCreateForm) => string | undefined;
   mainForm: UseFormReturn<API.ClientCreateForm>;
@@ -399,6 +409,14 @@ export function ClientProfileFields({
   firstNameRegister: UseFormRegisterReturn;
   lastNameRegister: UseFormRegisterReturn;
 }) {
+  const isOrg = isOrgClientType(clientType);
+  const typeOptions: Array<{ value: ClientTypeValue; icon: typeof User }> = [
+    { value: 'INDIVIDUAL', icon: User },
+    { value: 'COMPANY', icon: Building2 },
+    { value: 'NGO', icon: Users },
+    { value: 'ADMINISTRATION', icon: Landmark },
+  ];
+
   return (
     <div className="space-y-6">
       <ClientFormSection icon={User} title={t.clients.modal.identitySection} hint={t.clients.modal.identityHint}>
@@ -421,34 +439,30 @@ export function ClientProfileFields({
                   return;
                 }
                 event.preventDefault();
-                mainForm.setValue('client_type', isCompany ? 'INDIVIDUAL' : 'COMPANY', {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                });
+                const idx = CLIENT_TYPES.indexOf(clientType);
+                const next =
+                  event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+                    ? CLIENT_TYPES[(idx - 1 + CLIENT_TYPES.length) % CLIENT_TYPES.length]
+                    : CLIENT_TYPES[(idx + 1) % CLIENT_TYPES.length];
+                mainForm.setValue('client_type', next, { shouldDirty: true, shouldValidate: true });
               }}
             >
-              <ClientTypeOption
-                selected={!isCompany}
-                disabled={isBusy}
-                icon={User}
-                label={t.clients.modal.individual}
-                onSelect={() =>
-                  mainForm.setValue('client_type', 'INDIVIDUAL', { shouldDirty: true, shouldValidate: true })
-                }
-              />
-              <ClientTypeOption
-                selected={isCompany}
-                disabled={isBusy}
-                icon={Building2}
-                label={t.clients.modal.business}
-                onSelect={() =>
-                  mainForm.setValue('client_type', 'COMPANY', { shouldDirty: true, shouldValidate: true })
-                }
-              />
+              {typeOptions.map((opt) => (
+                <ClientTypeOption
+                  key={opt.value}
+                  selected={clientType === opt.value}
+                  disabled={isBusy}
+                  icon={opt.icon}
+                  label={clientTypeLabel(opt.value, t.clients)}
+                  onSelect={() =>
+                    mainForm.setValue('client_type', opt.value, { shouldDirty: true, shouldValidate: true })
+                  }
+                />
+              ))}
             </div>
           </div>
 
-          {isCompany ? (
+          {isOrg ? (
             <div className="grid grid-cols-1 gap-4">
               <ClientField
                 id={`${formId}-last_name`}
@@ -594,7 +608,7 @@ export function ClientProfileFields({
         <div
           className={cn(
             'rounded-xl border p-4 transition-colors duration-200',
-            isCompany
+            isOrg
               ? 'border-[#64499D]/15 bg-[#F7F4FF]/70 dark:border-[#8B6FD1]/20 dark:bg-[#64499D]/10'
               : 'border-dashed border-slate-200 bg-slate-50/70 dark:border-zinc-800 dark:bg-zinc-900/40'
           )}

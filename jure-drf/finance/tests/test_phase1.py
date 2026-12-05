@@ -7,6 +7,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -16,6 +18,7 @@ from cabinets.models import Cabinet
 from cases.models import Case
 from dashboard.models import ActivityLog
 from finance.models import Expense, Fee, FirmFinanceSettings, Invoice, InvoiceItem, Payment, TaxAdvance
+from notifications.models import Notification
 from finance.services.case_finance_service import sync_invoice_status_from_payments
 
 User = get_user_model()
@@ -175,6 +178,60 @@ class FinancePhase1Tests(APITestCase):
         item = inv.items.first()
         self.assertEqual(item.amount, Decimal('1000.00'))
         self.assertEqual(inv.amount_ttc, inv.amount_ht + inv.tva_amount)
+
+    def test_invoice_includes_uninvoiced_billable_expenses(self):
+        Expense.objects.create(
+            cabinet=self.cab_a,
+            case=self.matter_a,
+            description='Frais de greffe',
+            category=Expense.Category.COURT,
+            amount=Decimal('1500.00'),
+            expense_date=date.today(),
+            billable=True,
+        )
+        Expense.objects.create(
+            cabinet=self.cab_a,
+            case=self.matter_a,
+            description='Déplacement interne',
+            category=Expense.Category.TRAVEL,
+            amount=Decimal('400.00'),
+            expense_date=date.today(),
+            billable=False,
+        )
+        res = self.client.post(
+            f'/api/v1/cases/{self.matter_a.id}/invoices/',
+            {'amount_ht': '10000.00', 'due_date': '2026-06-01'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED, res.data)
+        inv = Invoice.objects.get(pk=res.data['id'])
+        self.assertEqual(inv.items.count(), 2)
+        expense_line = inv.items.get(expense__isnull=False)
+        self.assertEqual(expense_line.description, 'Frais de greffe')
+        self.assertEqual(expense_line.amount, Decimal('1500.00'))
+        self.assertEqual(inv.amount_ht, Decimal('11500.00'))
+
+        again = self.client.post(
+            f'/api/v1/cases/{self.matter_a.id}/invoices/',
+            {'amount_ht': '1000.00', 'due_date': '2026-07-01'},
+            format='json',
+        )
+        self.assertEqual(again.status_code, status.HTTP_201_CREATED, again.data)
+        second = Invoice.objects.get(pk=again.data['id'])
+        self.assertEqual(second.items.count(), 1)
+        self.assertEqual(second.amount_ht, Decimal('1000.00'))
+
+        inv.status = Invoice.Status.CANCELLED
+        inv.save(update_fields=['status'])
+        after_cancel = self.client.post(
+            f'/api/v1/cases/{self.matter_a.id}/invoices/',
+            {'amount_ht': '500.00', 'due_date': '2026-08-01'},
+            format='json',
+        )
+        self.assertEqual(after_cancel.status_code, status.HTTP_201_CREATED, after_cancel.data)
+        third = Invoice.objects.get(pk=after_cancel.data['id'])
+        self.assertEqual(third.items.filter(expense__isnull=False).count(), 1)
+        self.assertEqual(third.amount_ht, Decimal('2000.00'))
 
     def test_partial_and_full_payments(self):
         inv_res = self.client.post(
@@ -471,3 +528,50 @@ class FinancePhase1Tests(APITestCase):
             .distinct()
             .count(),
         )
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_send_invoice_to_client_portal_and_email(self):
+        self.client_a.cabinet = self.cab_a
+        self.client_a.is_cabinet_member = False
+        self.client_a.save(update_fields=['cabinet', 'is_cabinet_member'])
+        created = self.client.post(
+            f'/api/v1/cases/{self.matter_a.id}/invoices/',
+            {'amount_ht': '1000.00', 'due_date': '2026-08-01'},
+            format='json',
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        inv_id = created.data['id']
+
+        sent = self.client.post(f'/api/v1/finance/invoices/{inv_id}/send-to-client/')
+        self.assertEqual(sent.status_code, status.HTTP_200_OK, sent.data)
+        self.assertTrue(sent.data['email_sent'])
+        self.assertEqual(sent.data['sent_to'], self.client_a.email)
+        inv = Invoice.objects.get(pk=inv_id)
+        self.assertTrue(inv.shared_with_client)
+        self.assertNotEqual(inv.status, Invoice.Status.DRAFT)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.client_a.email])
+        self.assertEqual(len(mail.outbox[0].attachments), 1)
+        self.assertTrue(mail.outbox[0].attachments[0][0].endswith('.pdf'))
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.client_a, notification_type='INVOICE_SHARED'
+            ).exists()
+        )
+
+        _auth(self.client, self.client_a)
+        listed = self.client.get('/api/v1/portal/invoices/')
+        self.assertEqual(listed.status_code, status.HTTP_200_OK, listed.data)
+        self.assertEqual(len(listed.data), 1)
+        self.assertEqual(listed.data[0]['number'], inv.invoice_number)
+        pdf = self.client.get(f'/api/v1/portal/invoices/{inv_id}/pdf/')
+        self.assertEqual(pdf.status_code, status.HTTP_200_OK)
+        self.assertEqual(pdf['Content-Type'], 'application/pdf')
+
+        _auth(self.client, self.client_b)
+        hidden = self.client.get('/api/v1/portal/invoices/')
+        self.assertIn(hidden.status_code, (status.HTTP_200_OK, status.HTTP_403_FORBIDDEN))
+        if hidden.status_code == status.HTTP_200_OK:
+            self.assertEqual(hidden.data, [])
+        denied = self.client.get(f'/api/v1/portal/invoices/{inv_id}/pdf/')
+        self.assertIn(denied.status_code, (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND))

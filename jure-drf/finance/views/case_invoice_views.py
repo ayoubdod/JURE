@@ -239,3 +239,41 @@ class InvoiceStatusPatchView(APIView):
             .get(pk=inv.pk)
         )
         return Response(InvoiceSerializer(inv).data)
+
+
+class InvoiceSendToClientView(APIView):
+    """POST — publish the invoice on the client portal and email the PDF."""
+
+    permission_classes = [IsAuthenticated, IsFinanceAuthorized]
+
+    def post(self, request, pk):
+        from finance.services.invoice_delivery import InvoiceDeliveryError, send_invoice_to_client
+
+        cab = get_user_cabinet(request.user)
+        if not cab:
+            return Response(
+                {'detail': 'User is not attached to any cabinet.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        inv = get_object_or_404(
+            Invoice.objects.select_related(
+                'cabinet', 'case', 'case__client', 'client__user', 'fee'
+            ).prefetch_related('items'),
+            pk=pk,
+        )
+        if inv.case.cabinet_id != cab.id:
+            return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            inv, email_sent = send_invoice_to_client(inv, request.user)
+        except InvoiceDeliveryError as exc:
+            return Response({'detail': exc.message}, status=status.HTTP_400_BAD_REQUEST)
+        recipient = inv.case.client if inv.case_id else None
+        return Response(
+            {
+                'email_sent': email_sent,
+                'shared_with_client': True,
+                'sent_to': getattr(recipient, 'email', '') or '',
+                'sent_to_client_at': inv.sent_to_client_at,
+                'invoice': InvoiceSerializer(inv).data,
+            }
+        )

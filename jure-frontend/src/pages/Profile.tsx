@@ -40,10 +40,7 @@ const Profile = () => {
     <TeamMemberProfile
       profile={profile}
       onUpdateSuccess={(instance) => {
-        setProfile({
-          ...profile,
-          ...instance,
-        });
+        setProfile((current) => (current ? { ...current, ...instance } : instance));
       }}
     />
   );

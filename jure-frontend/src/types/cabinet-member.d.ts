@@ -86,7 +86,7 @@ declare namespace API {
     phone?: string;
     address?: string;
     country?: string;
-    image?: string;
+    image?: string | null;
     /** Prefer PATCH `/members/{id}/role/` for role — omit from profile PATCH when split. */
     role?: Role;
   };

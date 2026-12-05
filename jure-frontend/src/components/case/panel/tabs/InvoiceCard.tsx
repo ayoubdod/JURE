@@ -6,6 +6,7 @@ import { formatMAD } from '@/utils/formatMAD';
 import { getCountdownDays, getCountdownStyle } from '@/utils/caseCardHelpers';
 import { formatDate, useAppTranslation } from '@/i18n';
 import { invoiceExonerationNote } from '@/components/finance/tva/TVAProgressBar';
+import { SendInvoiceButton } from '@/components/finance/SendInvoiceButton';
 
 type Inv = API.FinanceCaseInvoice;
 
@@ -24,9 +25,10 @@ type Props = {
   onPreviewPdf?: (inv: Inv) => void;
   onEdit?: (inv: Inv) => void;
   onDelete?: (inv: Inv) => void;
+  onSent?: () => void;
 };
 
-export const InvoiceCard: React.FC<Props> = ({ invoice, onPdf, onPreviewPdf, onEdit, onDelete }) => {
+export const InvoiceCard: React.FC<Props> = ({ invoice, onPdf, onPreviewPdf, onEdit, onDelete, onSent }) => {
   const { t, tf, lang, enumLabel } = useAppTranslation();
   const ct = t.finance.caseTab;
   const tvaExempt = invoice.tva_applicable === false;
@@ -72,6 +74,12 @@ export const InvoiceCard: React.FC<Props> = ({ invoice, onPdf, onPreviewPdf, onE
           </span>
         </div>
         <div className="flex gap-1">
+          <SendInvoiceButton
+            invoiceId={invoice.id}
+            status={invoice.status}
+            alreadySent={Boolean(invoice.shared_with_client)}
+            onSent={() => onSent?.()}
+          />
           {onPdf ? (
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => onPdf(invoice)}>
               <FileDown className="h-3.5 w-3.5" />
@@ -109,6 +117,16 @@ export const InvoiceCard: React.FC<Props> = ({ invoice, onPdf, onPreviewPdf, onE
         </p>
         {exonerationLine ? (
           <p className="text-[11px] italic leading-snug text-[#94a3b8]">{exonerationLine}</p>
+        ) : null}
+        {(invoice.items ?? []).length > 0 ? (
+          <ul className="space-y-1 border-t border-slate-100 pt-2 text-[12px] dark:border-slate-800">
+            {invoice.items!.map((item) => (
+              <li key={item.id} className="flex justify-between gap-2">
+                <span className="min-w-0 truncate text-slate-600 dark:text-slate-400">{item.description}</span>
+                <span className="shrink-0 tabular-nums">{formatMAD(item.amount, lang)}</span>
+              </li>
+            ))}
+          </ul>
         ) : null}
         <p className="font-semibold text-slate-900 dark:text-white">{ct.ttcLabel}: {formatMAD(invoice.amount_ttc, lang)}</p>
         <p

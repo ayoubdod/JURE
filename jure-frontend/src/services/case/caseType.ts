@@ -2,6 +2,7 @@ import { getCaseData, formatDate, getCountdownDays } from '@/utils/caseCardHelpe
 import { interpolate } from '@/i18n/format';
 import { detectInitialLanguage } from '@/i18n/locale';
 import { getMessages } from '@/i18n/messages';
+import { isOrgClientType } from '@/utils/clientType';
 
 export type BackendCaseType = 'CONSULTATION' | 'LITIGATION' | 'ADMINISTRATIVE';
 
@@ -26,7 +27,7 @@ export function clientDisplayName(
   } | null
 ): string {
   if (!c) return '';
-  if (c.client_type === 'COMPANY') {
+  if (isOrgClientType(c.client_type)) {
     return (c.last_name || '').trim() || c.email || '';
   }
   return [c.first_name, c.last_name].filter(Boolean).join(' ').trim() || c.email || '';
@@ -38,7 +39,7 @@ export function clientContactPerson(
     client_type?: string | null;
   } | null
 ): string {
-  if (!c || c.client_type !== 'COMPANY') return '';
+  if (!c || !isOrgClientType(c.client_type)) return '';
   return (c.first_name || '').trim();
 }
 

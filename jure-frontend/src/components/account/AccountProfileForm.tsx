@@ -56,9 +56,11 @@ export default function AccountProfileForm() {
   const { toast } = useToast();
   const { user } = useUserStore();
   const { t } = useAppTranslation();
+  const savingRef = useRef(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
+  const [saving, setSaving] = useState(false);
   const [photoIsUploading, setPhotoIsUploading] = useState(false);
   const [photoDragging, setPhotoDragging] = useState(false);
   const [photoUrl, setPhotoUrl] = useState(user?.image || '');
@@ -145,7 +147,9 @@ export default function AccountProfileForm() {
   });
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || savingRef.current) return;
+    if (profileForm.formState.isDirty || cabinetForm.formState.isDirty) return;
+    if (profileForm.formState.isSubmitting || cabinetForm.formState.isSubmitting) return;
     profileForm.reset({
       first_name: user.first_name || '',
       last_name: user.last_name || '',
@@ -179,15 +183,23 @@ export default function AccountProfileForm() {
   const roleLabel = member?.role ? t.team.roles[member.role] : null;
   const isActive = member?.is_active ?? true;
 
-  const handleProfileSubmit = async (data: ProfileFormData) => {
+  const handleProfileSubmit = async (data: ProfileFormData): Promise<boolean> => {
     const { email: _email, ...updateData } = data;
     try {
       const response = await apiUpdateUser(updateData);
       useUserStore.setState({ user: response.data });
+      profileForm.reset({
+        first_name: response.data.first_name || '',
+        last_name: response.data.last_name || '',
+        email: response.data.email || '',
+        phone: response.data.phone || '',
+        bio: response.data.bio || '',
+      });
       toast({
         title: t.settings.toasts.profileUpdatedTitle,
         description: t.settings.toasts.profileUpdatedDesc,
       });
+      return true;
     } catch (error) {
       if (isAxiosError(error)) {
         const remoteValidation = getRemoteFieldsValidation(error);
@@ -200,10 +212,11 @@ export default function AccountProfileForm() {
         description: t.settings.toasts.profileUpdateFailedDesc,
         variant: 'destructive',
       });
+      return false;
     }
   };
 
-  const handleCabinetInfoSubmit = async (data: CabinetFormData) => {
+  const handleCabinetInfoSubmit = async (data: CabinetFormData): Promise<boolean> => {
     try {
       const cabinetPayload: API.CabinetUpdateForm = {
         trade_name: data.trade_name,
@@ -215,20 +228,28 @@ export default function AccountProfileForm() {
       const response = await apiUpdateCabinet(cabinetPayload);
       const cabinet = response.data;
       const logoVersion = cabinet.logo ? Date.now() : undefined;
-      if (user) {
+      const current = useUserStore.getState().user;
+      if (current) {
         useUserStore.setState({
           user: {
-            ...user,
-            trade_name: cabinet.trade_name ?? user.trade_name,
-            practice_type: cabinet.practice_type ?? user.practice_type,
-            business_address: cabinet.business_address ?? user.business_address,
-            team_size: cabinet.team_size != null ? String(cabinet.team_size) : user.team_size,
-            website: cabinet.website ?? user.website,
-            logo: cabinet.logo ?? user.logo,
+            ...current,
+            trade_name: cabinet.trade_name ?? current.trade_name,
+            practice_type: cabinet.practice_type ?? current.practice_type,
+            business_address: cabinet.business_address ?? current.business_address,
+            team_size: cabinet.team_size != null ? String(cabinet.team_size) : current.team_size,
+            website: cabinet.website ?? current.website,
+            logo: cabinet.logo ?? current.logo,
             ...(logoVersion && { logo_version: logoVersion }),
           },
         });
       }
+      cabinetForm.reset({
+        trade_name: cabinet.trade_name ?? data.trade_name ?? '',
+        practice_type: cabinet.practice_type ?? data.practice_type ?? '',
+        business_address: cabinet.business_address ?? data.business_address ?? '',
+        team_size: normalizeTeamSize(cabinet.team_size ?? data.team_size),
+        website: cabinet.website ?? data.website ?? '',
+      });
       if (cabinet.logo) {
         const cacheBust = `${cabinet.logo}${cabinet.logo.includes('?') ? '&' : '?'}t=${logoVersion}`;
         setLogoUrl(cacheBust);
@@ -237,6 +258,7 @@ export default function AccountProfileForm() {
         title: t.settings.toasts.cabinetUpdatedTitle,
         description: t.settings.toasts.cabinetUpdatedDesc,
       });
+      return true;
     } catch (error) {
       if (isAxiosError(error)) {
         const status = error.response?.status;
@@ -246,7 +268,7 @@ export default function AccountProfileForm() {
             description: t.settings.toasts.accessDeniedDesc,
             variant: 'destructive',
           });
-          return;
+          return false;
         }
         if (status === 404) {
           toast({
@@ -254,7 +276,7 @@ export default function AccountProfileForm() {
             description: t.settings.toasts.cabinetNotFoundDesc,
             variant: 'destructive',
           });
-          return;
+          return false;
         }
         const remoteValidation = getRemoteFieldsValidation(error);
         Object.keys(remoteValidation).forEach((key) => {
@@ -266,6 +288,7 @@ export default function AccountProfileForm() {
         description: t.settings.toasts.cabinetUpdateFailedDesc,
         variant: 'destructive',
       });
+      return false;
     }
   };
 
@@ -324,13 +347,21 @@ export default function AccountProfileForm() {
 
     try {
       const response = await apiUpdateCabinet({ logo: file });
-      const updatedUser = response.data;
+      const cabinet = response.data;
       const logoVersion = Date.now();
-      useUserStore.setState({
-        user: { ...updatedUser, logo_version: logoVersion },
-      });
-      const newLogoUrl = updatedUser.logo
-        ? `${updatedUser.logo}${updatedUser.logo.includes('?') ? '&' : '?'}t=${logoVersion}`
+      const current = useUserStore.getState().user;
+      if (current) {
+        useUserStore.setState({
+          user: {
+            ...current,
+            logo: cabinet.logo ?? current.logo,
+            trade_name: cabinet.trade_name ?? current.trade_name,
+            logo_version: logoVersion,
+          },
+        });
+      }
+      const newLogoUrl = cabinet.logo
+        ? `${cabinet.logo}${cabinet.logo.includes('?') ? '&' : '?'}t=${logoVersion}`
         : '';
       setLogoUrl(newLogoUrl);
       toast({
@@ -389,26 +420,52 @@ export default function AccountProfileForm() {
   const save = async () => {
     const profileDirty = profileForm.formState.isDirty;
     const cabinetDirty = cabinetForm.formState.isDirty;
-    if (profileDirty) {
+    const profileValues = profileForm.getValues();
+    const cabinetValues = cabinetForm.getValues();
+    const shouldSaveProfile = profileDirty || !cabinetDirty;
+
+    if (shouldSaveProfile) {
       const valid = await profileForm.trigger();
-      if (!valid) return;
-      await profileForm.handleSubmit(handleProfileSubmit)();
+      if (!valid) {
+        toast({
+          title: t.team.addPage.missingTitle,
+          description: t.team.addPage.missingDesc,
+          variant: 'destructive',
+        });
+        return;
+      }
     }
     if (cabinetDirty) {
       const valid = await cabinetForm.trigger();
-      if (!valid) return;
-      await cabinetForm.handleSubmit(handleCabinetInfoSubmit)();
+      if (!valid) {
+        toast({
+          title: t.team.addPage.missingTitle,
+          description: t.team.addPage.missingDesc,
+          variant: 'destructive',
+        });
+        return;
+      }
     }
-    if (!profileDirty && !cabinetDirty) {
-      await profileForm.handleSubmit(handleProfileSubmit)();
+
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      if (shouldSaveProfile) {
+        const saved = await handleProfileSubmit(profileValues);
+        if (!saved) return;
+      }
+      if (cabinetDirty) {
+        await handleCabinetInfoSubmit(cabinetValues);
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
   const acceptPhotoFile = (file?: File) => {
     if (file) void handleUploadPhoto(file);
   };
-
-  const saving = profileForm.formState.isSubmitting || cabinetForm.formState.isSubmitting;
 
   return (
     <>
@@ -488,7 +545,7 @@ export default function AccountProfileForm() {
 
         <div className="min-w-0 space-y-8 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 dark:border-zinc-800 dark:bg-zinc-950">
           <FormSection title={t.settings.sectionPersonal}>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field id="first_name" label={t.settings.firstName} error={profileForm.formState.errors.first_name?.message}>
                 <Input id="first_name" className={ACCOUNT_INPUT_CLASS} {...profileForm.register('first_name')} />
               </Field>
@@ -567,7 +624,7 @@ export default function AccountProfileForm() {
                 <p className="mt-0.5 text-[12px] text-slate-400">{t.settings.logoHint}</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field id="jurisdiction" label={t.settings.jurisdiction} hint={t.settings.jurisdictionLockedHint}>
                 <Input
                   id="jurisdiction"
@@ -633,12 +690,12 @@ export default function AccountProfileForm() {
         </div>
       </div>
 
-      <div className="sticky bottom-0 z-20 mt-6 border-t border-slate-200 bg-white/95 px-4 py-3.5 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sm:px-0">
-        <div className="flex items-center justify-end gap-2.5">
-          <Button type="button" variant="outline" className="h-10 border-slate-200 px-4 dark:border-zinc-700" onClick={resetForms}>
+      <div className="sticky bottom-0 z-20 mt-6 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95 sm:px-0">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-2.5">
+          <Button type="button" variant="outline" className="h-10 w-full border-slate-200 px-4 sm:w-auto dark:border-zinc-700" onClick={resetForms}>
             {t.common.cancel}
           </Button>
-          <Button type="button" className={ACCOUNT_PRIMARY_BTN} disabled={saving} onClick={() => void save()}>
+          <Button type="button" className={cn(ACCOUNT_PRIMARY_BTN, 'w-full sm:w-auto')} disabled={saving} onClick={() => void save()}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {saving ? t.common.saving : t.settings.saveChanges}
           </Button>

@@ -42,10 +42,16 @@ import CompactSearch from '@/components/common/CompactSearch';
 import MobileFilterSheet, { FilterField } from '@/components/common/MobileFilterSheet';
 import { useAppTranslation } from '@/i18n';
 import { useShortcutAction } from '@/context/ShortcutsContext';
+import {
+  CLIENT_TYPES,
+  clientTypeLabel,
+  isOrgClientType,
+  type ClientTypeValue,
+} from '@/utils/clientType';
 import '@/styles/workspace-list.css';
 
 type StatusFilter = 'all' | 'active' | 'inactive';
-type TypeFilter = 'all' | 'INDIVIDUAL' | 'COMPANY';
+type TypeFilter = 'all' | ClientTypeValue;
 type CasesFilter = 'all' | 'with' | 'without';
 type ViewMode = 'list' | 'grid';
 
@@ -73,21 +79,16 @@ const readStoredPageSize = (): number => {
 
 const casesOf = (c: API.Client) => c.cases_count ?? (c.cases?.length || 0);
 
-const isCompanyClient = (c: API.Client) => c.client_type === 'COMPANY';
-
 const clientDisplayName = (c: API.Client, unnamed: string) => {
-  if (isCompanyClient(c)) return (c.last_name || '').trim() || unnamed;
+  if (isOrgClientType(c.client_type)) return (c.last_name || '').trim() || unnamed;
   return `${c.first_name || ''} ${c.last_name || ''}`.trim() || unnamed;
 };
 
 const clientContactPerson = (c: API.Client) =>
-  isCompanyClient(c) ? (c.first_name || '').trim() : '';
-
-const companyOf = (c: API.Client) =>
-  isCompanyClient(c) ? (c.last_name || '').trim() : '';
+  isOrgClientType(c.client_type) ? (c.first_name || '').trim() : '';
 
 const initialsOf = (c: API.Client) => {
-  if (isCompanyClient(c)) {
+  if (isOrgClientType(c.client_type)) {
     const name = (c.last_name || '').trim();
     const parts = name.split(/\s+/).filter(Boolean);
     if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
@@ -164,8 +165,7 @@ const ClientTableRow = memo(function ClientTableRow({ client, onOpen, onOpenCase
   const { t, tf } = useAppTranslation();
   const fullName = clientDisplayName(client, t.clients.unnamed);
   const casesCount = casesOf(client);
-  const company = companyOf(client);
-  const typeLabel = isCompanyClient(client) ? t.clients.typeCompany : t.clients.typeIndividual;
+  const typeLabel = clientTypeLabel(client.client_type, t.clients);
   const contactPerson = clientContactPerson(client);
   const casesLabel = tf(
     casesCount === 1 ? t.clients.casesCountOne : t.clients.casesCountOther,
@@ -194,17 +194,16 @@ const ClientTableRow = memo(function ClientTableRow({ client, onOpen, onOpenCase
           <ClientAvatar client={client} />
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold text-slate-900 dark:text-white">{fullName}</p>
-            <p className="mt-0.5 truncate text-[12px] text-slate-500 dark:text-slate-400">{typeLabel}</p>
+            {contactPerson ? (
+              <p className="mt-0.5 truncate text-[12px] text-slate-500 dark:text-slate-400">
+                {t.clients.modal.contactPerson} · {contactPerson}
+              </p>
+            ) : null}
           </div>
         </div>
       </td>
       <td className="max-w-[160px] truncate px-3 py-3 align-middle text-[13px] text-slate-600 dark:text-slate-400">
-        {company || '—'}
-        {contactPerson ? (
-          <span className="mt-0.5 block truncate text-[12px] text-slate-400">
-            {t.clients.modal.contactPerson} · {contactPerson}
-          </span>
-        ) : null}
+        {typeLabel}
       </td>
       <td className="px-3 py-3 align-middle">
         <div className="min-w-0 max-w-[220px]">
@@ -251,7 +250,7 @@ const ClientCard = memo(function ClientCard({
   const { t, tf } = useAppTranslation();
   const fullName = clientDisplayName(client, t.clients.unnamed);
   const casesCount = casesOf(client);
-  const typeLabel = isCompanyClient(client) ? t.clients.typeCompany : t.clients.typeIndividual;
+  const typeLabel = clientTypeLabel(client.client_type, t.clients);
   const contactPerson = clientContactPerson(client);
   const casesLabel = tf(
     casesCount === 1 ? t.clients.casesCountOne : t.clients.casesCountOther,
@@ -431,14 +430,14 @@ const Clients: React.FC = () => {
         c.phone,
         c.address,
         c.client_type,
-        companyOf(c),
+        clientTypeLabel(c.client_type, t.clients),
       ]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [clients, debouncedSearch, statusFilter, typeFilter, casesFilter]);
+  }, [clients, debouncedSearch, statusFilter, typeFilter, casesFilter, t.clients]);
 
   const totalFiltered = displayedClients.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
@@ -586,7 +585,7 @@ const Clients: React.FC = () => {
   if (typeFilter !== 'all') {
     filterChips.push({
       key: 'type',
-      label: typeFilter === 'COMPANY' ? t.clients.filters.company : t.clients.filters.individual,
+      label: clientTypeLabel(typeFilter, t.clients),
       onClear: () => setTypeFilter('all'),
     });
   }
@@ -653,7 +652,7 @@ const Clients: React.FC = () => {
             <tr className="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/90">
               {[
                 t.clients.columns.client,
-                t.clients.columns.company,
+                t.clients.columns.type,
                 t.clients.columns.contact,
                 t.clients.columns.cases,
                 t.clients.columns.status,
@@ -837,8 +836,11 @@ const Clients: React.FC = () => {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{t.clients.filters.allTypes}</SelectItem>
-                    <SelectItem value="INDIVIDUAL">{t.clients.filters.individual}</SelectItem>
-                    <SelectItem value="COMPANY">{t.clients.filters.company}</SelectItem>
+                    {CLIENT_TYPES.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {clientTypeLabel(value, t.clients)}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 </FilterField>

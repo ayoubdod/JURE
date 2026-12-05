@@ -8,6 +8,7 @@ export type ClientPortalMessages = {
     consultations: string;
     messages: string;
     documents: string;
+    invoices: string;
     notifications: string;
     profile: string;
     logout: string;
@@ -118,6 +119,13 @@ export type ClientPortalMessages = {
   };
   messages: { title: string; subtitle: string };
   documents: { title: string; subtitle: string };
+  invoices: {
+    title: string;
+    subtitle: string;
+    due: string;
+    sentOn: string;
+    amount: string;
+  };
   notifications: { title: string; subtitle: string };
   profile: {
     title: string;
@@ -135,6 +143,7 @@ export type ClientPortalMessages = {
     noMessagesTitle: string;
     noMessagesBody: string;
     noDocuments: string;
+    noInvoices: string;
     noTimeline: string;
     noUpdates: string;
     noActions: string;
@@ -193,6 +202,7 @@ export const clientPortalEn: ClientPortalMessages = {
     consultations: 'My consultations',
     messages: 'Messages',
     documents: 'Documents',
+    invoices: 'Invoices',
     notifications: 'Notifications',
     profile: 'My profile',
     logout: 'Log out',
@@ -313,6 +323,13 @@ export const clientPortalEn: ClientPortalMessages = {
     title: 'Documents',
     subtitle: 'Files shared with you by your law firm.',
   },
+  invoices: {
+    title: 'Invoices',
+    subtitle: 'Invoices sent by your law firm.',
+    due: 'Due {date}',
+    sentOn: 'Sent {date}',
+    amount: 'Amount due',
+  },
   notifications: {
     title: 'Notifications',
     subtitle: 'Updates about your cases and consultations.',
@@ -333,6 +350,7 @@ export const clientPortalEn: ClientPortalMessages = {
     noMessagesTitle: 'No conversations yet',
     noMessagesBody: 'A conversation will appear here once a consultation is confirmed.',
     noDocuments: 'No documents shared yet.',
+    noInvoices: 'No invoices sent yet.',
     noTimeline: 'No timeline events yet.',
     noUpdates: 'No updates yet.',
     noActions: 'Nothing is required from you right now.',
@@ -433,6 +451,7 @@ export const clientPortalFr: ClientPortalMessages = {
     consultations: 'Mes consultations',
     messages: 'Messages',
     documents: 'Documents',
+    invoices: 'Factures',
     notifications: 'Notifications',
     profile: 'Mon profil',
     logout: 'Déconnexion',
@@ -553,6 +572,13 @@ export const clientPortalFr: ClientPortalMessages = {
     title: 'Documents',
     subtitle: 'Fichiers partagés avec vous par votre cabinet.',
   },
+  invoices: {
+    title: 'Factures',
+    subtitle: 'Factures envoyées par votre cabinet.',
+    due: 'Échéance {date}',
+    sentOn: 'Envoyée le {date}',
+    amount: 'Montant dû',
+  },
   notifications: {
     title: 'Notifications',
     subtitle: 'Mises à jour concernant vos dossiers et consultations.',
@@ -573,6 +599,7 @@ export const clientPortalFr: ClientPortalMessages = {
     noMessagesTitle: 'Aucune conversation',
     noMessagesBody: 'Une conversation apparaîtra ici lorsqu’une consultation aura été confirmée.',
     noDocuments: 'Aucun document partagé pour le moment.',
+    noInvoices: 'Aucune facture envoyée pour le moment.',
     noTimeline: 'Aucun événement pour le moment.',
     noUpdates: 'Aucune mise à jour pour le moment.',
     noActions: 'Aucune action n’est requise de votre part.',
@@ -673,6 +700,7 @@ export const clientPortalAr: ClientPortalMessages = {
     consultations: 'استشاراتي',
     messages: 'الرسائل',
     documents: 'المستندات',
+    invoices: 'الفواتير',
     notifications: 'الإشعارات',
     profile: 'ملفي',
     logout: 'تسجيل الخروج',
@@ -793,6 +821,13 @@ export const clientPortalAr: ClientPortalMessages = {
     title: 'المستندات',
     subtitle: 'ملفات شاركها معك مكتبك القانوني.',
   },
+  invoices: {
+    title: 'الفواتير',
+    subtitle: 'الفواتير التي أرسلها مكتبك.',
+    due: 'الاستحقاق {date}',
+    sentOn: 'أُرسلت في {date}',
+    amount: 'المبلغ المستحق',
+  },
   notifications: {
     title: 'الإشعارات',
     subtitle: 'تحديثات حول قضاياك واستشاراتك.',
@@ -813,6 +848,7 @@ export const clientPortalAr: ClientPortalMessages = {
     noMessagesTitle: 'لا توجد محادثات',
     noMessagesBody: 'ستظهر محادثة هنا عند تأكيد استشارة.',
     noDocuments: 'لا توجد مستندات مشتركة بعد.',
+    noInvoices: 'لم تُرسل أي فاتورة بعد.',
     noTimeline: 'لا أحداث بعد.',
     noUpdates: 'لا تحديثات بعد.',
     noActions: 'لا إجراء مطلوب منك حالياً.',

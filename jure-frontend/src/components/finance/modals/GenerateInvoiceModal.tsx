@@ -27,12 +27,15 @@ import { useToast } from '@/hooks/use-toast';
 import { isAxiosError } from 'axios';
 import { devError } from '@/utils/devLog';
 import { formatDate, localizeApiMessage, useAppTranslation } from '@/i18n';
+import { uninvoicedBillableExpenses } from '@/utils/billableExpenses';
 
 type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   caseId: number;
   fees: API.FinanceCaseFee[];
+  expenses?: API.FinanceExpense[];
+  invoices?: API.FinanceCaseInvoice[];
   onSuccess?: () => void;
   /** Cabinet TVA regime from GET /finance/tva-status/ — when null, TVA 20% preview matches previous behavior. */
   tvaStatus?: TVAStatus | null;
@@ -43,6 +46,8 @@ export const GenerateInvoiceModal: React.FC<Props> = ({
   onOpenChange,
   caseId,
   fees,
+  expenses = [],
+  invoices = [],
   onSuccess,
   tvaStatus = null,
 }) => {
@@ -63,16 +68,25 @@ export const GenerateInvoiceModal: React.FC<Props> = ({
   };
 
   const htNum = parseFloat(amountHt.replace(',', '.')) || 0;
+  const pendingExpenses = useMemo(
+    () => uninvoicedBillableExpenses(expenses, invoices),
+    [expenses, invoices],
+  );
+  const expensesSum = useMemo(
+    () => Math.round(pendingExpenses.reduce((sum, e) => sum + e.amount, 0) * 100) / 100,
+    [pendingExpenses],
+  );
+  const invoiceHt = Math.round((htNum + expensesSum) * 100) / 100;
   const exonere = tvaStatus ? isCabinetTvaExonerated(tvaStatus) : false;
   const assujetti = tvaStatus ? !isCabinetTvaExonerated(tvaStatus) : false;
   const tva = useMemo(() => {
     if (exonere) return 0;
-    return Math.round(htNum * 0.2 * 100) / 100;
-  }, [htNum, exonere]);
+    return Math.round(invoiceHt * 0.2 * 100) / 100;
+  }, [invoiceHt, exonere]);
   const ttc = useMemo(() => {
-    if (exonere) return Math.round(htNum * 100) / 100;
-    return Math.round((htNum + tva) * 100) / 100;
-  }, [htNum, tva, exonere]);
+    if (exonere) return Math.round(invoiceHt * 100) / 100;
+    return Math.round((invoiceHt + tva) * 100) / 100;
+  }, [invoiceHt, tva, exonere]);
 
   const thresholdMad =
     tvaStatus && tvaStatus.threshold_mad > 0 ? tvaStatus.threshold_mad : TVA_LEGAL_THRESHOLD_MAD;
@@ -218,6 +232,28 @@ export const GenerateInvoiceModal: React.FC<Props> = ({
               MAD
             </span>
           </div>
+
+          {pendingExpenses.length > 0 ? (
+            <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-3 text-[13px] dark:border-slate-800 dark:bg-slate-900/40">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                {m.includedExpenses}
+              </p>
+              <ul className="mt-2 space-y-1">
+                {pendingExpenses.map((e) => (
+                  <li key={e.id} className="flex justify-between gap-3 text-slate-700 dark:text-slate-200">
+                    <span className="min-w-0 truncate">{e.description}</span>
+                    <span className="shrink-0 tabular-nums">{formatMAD(e.amount, lang)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[12px] leading-relaxed text-slate-600 dark:text-slate-400">
+                {m.expensesAddedHint}
+              </p>
+              <p className="mt-1 font-semibold text-slate-900 dark:text-white">
+                {tf(m.invoiceHtTotal, { amount: formatMAD(invoiceHt, lang) })}
+              </p>
+            </div>
+          ) : null}
 
           <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-3 text-[13px] dark:border-slate-800 dark:bg-slate-900/40">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{m.tvaSection}</p>

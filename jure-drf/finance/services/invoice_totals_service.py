@@ -7,7 +7,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
 
-from finance.models import Invoice, InvoiceItem, Payment
+from finance.models import Expense, Invoice, InvoiceItem, Payment
 
 
 def _dec(value) -> Decimal:
@@ -66,6 +66,44 @@ def ensure_default_invoice_item(invoice: Invoice, description: str | None = None
     )
     item.save()
     return item
+
+
+def uninvoiced_billable_expenses(case) -> list[Expense]:
+    """Billable matter expenses not already on a non-cancelled invoice."""
+    if case is None:
+        return []
+    billed_ids = (
+        InvoiceItem.objects.filter(expense__case=case, expense__billable=True)
+        .exclude(invoice__status=Invoice.Status.CANCELLED)
+        .values_list('expense_id', flat=True)
+    )
+    return list(
+        Expense.objects.filter(case=case, billable=True)
+        .exclude(pk__in=billed_ids)
+        .order_by('expense_date', 'id')
+    )
+
+
+@transaction.atomic
+def attach_uninvoiced_billable_expenses(invoice: Invoice) -> list[InvoiceItem]:
+    """
+    Add one invoice line per uninvoiced billable expense and roll their
+    amounts into amount_ht (then TVA/TTC via Invoice.save).
+    """
+    created: list[InvoiceItem] = []
+    for exp in uninvoiced_billable_expenses(invoice.case):
+        item = InvoiceItem(
+            invoice=invoice,
+            description=(exp.description or 'Dépense')[:500],
+            quantity=Decimal('1.00'),
+            unit_price=_dec(exp.amount),
+            expense_id=exp.id,
+        )
+        item.save()
+        created.append(item)
+    if created:
+        sync_invoice_ht_from_items(invoice)
+    return created
 
 
 @transaction.atomic

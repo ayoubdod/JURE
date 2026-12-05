@@ -12,6 +12,8 @@ class Client(models.Model):
     class ClientType(models.TextChoices):
         INDIVIDUAL = 'INDIVIDUAL', _('INDIVIDUAL')
         COMPANY = 'COMPANY', _('COMPANY')
+        NGO = 'NGO', _('NGO')
+        ADMINISTRATION = 'ADMINISTRATION', _('ADMINISTRATION')
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,

@@ -60,6 +60,8 @@ class Invoice(models.Model):
     issued_date = models.DateField(auto_now_add=True)
     due_date = models.DateField(null=True, blank=True)
     notes = models.TextField(blank=True)
+    shared_with_client = models.BooleanField(default=False)
+    sent_to_client_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

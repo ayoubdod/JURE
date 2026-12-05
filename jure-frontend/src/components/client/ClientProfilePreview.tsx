@@ -216,15 +216,18 @@ const ClientProfilePreview = React.forwardRef<ClientProfilePreviewRef, ClientPro
       }
     };
 
-    const isCompany = client?.client_type === 'COMPANY';
-    const personName = isCompany ? (client?.first_name || '').trim() : '';
-    const companyName = isCompany ? (client?.last_name || '').trim() : '';
+    const isOrg =
+      client?.client_type === 'COMPANY' ||
+      client?.client_type === 'NGO' ||
+      client?.client_type === 'ADMINISTRATION';
+    const personName = isOrg ? (client?.first_name || '').trim() : '';
+    const companyName = isOrg ? (client?.last_name || '').trim() : '';
     const fullName = client
-      ? isCompany
+      ? isOrg
         ? companyName || t.clients.unnamed
         : `${client.first_name || ''} ${client.last_name || ''}`.trim() || t.clients.unnamed
       : '';
-    const initials = isCompany
+    const initials = isOrg
       ? initialsOf(
           companyName.split(/\s+/).filter(Boolean)[0],
           companyName.split(/\s+/).filter(Boolean)[1]
@@ -343,7 +346,7 @@ const ClientProfilePreview = React.forwardRef<ClientProfilePreviewRef, ClientPro
                             {client.is_active ? t.clients.status.active : t.clients.status.inactive}
                           </span>
                         </div>
-                        {isCompany && personName ? (
+                        {isOrg && personName ? (
                           <DialogDescription
                             id="client-profile-description"
                             className="mt-1 truncate text-[12.5px] text-slate-500 dark:text-zinc-400"
@@ -352,7 +355,7 @@ const ClientProfilePreview = React.forwardRef<ClientProfilePreviewRef, ClientPro
                           </DialogDescription>
                         ) : (
                           <DialogDescription id="client-profile-description" className="sr-only">
-                            {isCompany ? p.roleCompany : p.roleClient}
+                            {isOrg ? p.roleCompany : p.roleClient}
                           </DialogDescription>
                         )}
                       </div>

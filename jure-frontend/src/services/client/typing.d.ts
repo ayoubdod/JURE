@@ -24,7 +24,7 @@ declare namespace API {
         ice?: string | null;
         /** Identifiant fiscal (IF) — backend field may be `if` */
         fiscal_if?: string | null;
-        client_type?: 'INDIVIDUAL' | 'COMPANY';
+        client_type?: 'INDIVIDUAL' | 'COMPANY' | 'NGO' | 'ADMINISTRATION';
         /** True when a set-password invitation was sent and not yet completed */
         invitation_pending?: boolean;
     };
@@ -37,7 +37,7 @@ declare namespace API {
         address: string;
         ice?: string;
         fiscal_if?: string;
-        client_type?: 'INDIVIDUAL' | 'COMPANY';
+        client_type?: 'INDIVIDUAL' | 'COMPANY' | 'NGO' | 'ADMINISTRATION';
     };
 
     type ClientFormCreateValidation = {
@@ -53,7 +53,7 @@ declare namespace API {
         address?: string;
         ice?: string;
         fiscal_if?: string;
-        client_type?: 'INDIVIDUAL' | 'COMPANY';
+        client_type?: 'INDIVIDUAL' | 'COMPANY' | 'NGO' | 'ADMINISTRATION';
     };
 
     type ClientFormUpdateValidation = {

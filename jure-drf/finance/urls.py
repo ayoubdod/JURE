@@ -8,6 +8,7 @@ from finance.views.case_finance_views import (
     InvoiceDetailView,
     InvoiceListCreateView,
     InvoicePdfView,
+    InvoiceSendToClientView,
     InvoiceStatusPatchView,
     PaymentDetailView,
     PaymentListCreateView,
@@ -28,5 +29,10 @@ urlpatterns = [
     path('invoices/<int:pk>/pdf/', InvoicePdfView.as_view(), name='finance-invoice-pdf'),
     path('invoices/<int:pk>/', InvoiceDetailView.as_view(), name='finance-invoice-detail'),
     path('invoices/<int:pk>/status/', InvoiceStatusPatchView.as_view(), name='finance-invoice-status'),
+    path(
+        'invoices/<int:pk>/send-to-client/',
+        InvoiceSendToClientView.as_view(),
+        name='finance-invoice-send-to-client',
+    ),
     path('payments/<int:pk>/', PaymentDetailView.as_view(), name='finance-payment-detail'),
 ]

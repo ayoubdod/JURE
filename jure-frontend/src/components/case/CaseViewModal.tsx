@@ -594,11 +594,19 @@ const CaseViewModal = forwardRef<CaseViewModalRef, CaseViewModalProps>(
                       <UserAvatar
                         image={getPersonImage(instance.client)}
                         firstName={
-                          instance.client.client_type === 'COMPANY'
+                          instance.client.client_type === 'COMPANY' ||
+                          instance.client.client_type === 'NGO' ||
+                          instance.client.client_type === 'ADMINISTRATION'
                             ? instance.client.last_name
                             : instance.client.first_name
                         }
-                        lastName={instance.client.client_type === 'COMPANY' ? '' : instance.client.last_name}
+                        lastName={
+                          instance.client.client_type === 'COMPANY' ||
+                          instance.client.client_type === 'NGO' ||
+                          instance.client.client_type === 'ADMINISTRATION'
+                            ? ''
+                            : instance.client.last_name
+                        }
                         email={instance.client.email}
                         size="lg"
                       />

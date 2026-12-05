@@ -21,6 +21,7 @@ import { TaxAdvanceCard } from './TaxAdvanceCard';
 import { AddFeeModal } from '@/components/finance/modals/AddFeeModal';
 import { AddExpenseModal } from '@/components/finance/modals/AddExpenseModal';
 import { GenerateInvoiceModal } from '@/components/finance/modals/GenerateInvoiceModal';
+import { invoicedExpenseIds } from '@/utils/billableExpenses';
 import { AddPaymentModal } from '@/components/finance/modals/AddPaymentModal';
 import { InvoiceUpdateModal } from '@/components/finance/modals/InvoiceUpdateModal';
 import { useToast } from '@/hooks/use-toast';
@@ -192,6 +193,7 @@ export const FinanceTab: React.FC<Props> = ({ caseId }) => {
   const invoices = data.invoices ?? [];
   const payments = data.payments ?? [];
   const expenses = data.expenses ?? [];
+  const billedExpenseIds = invoicedExpenseIds(invoices);
   const tax = data.tax_advance;
 
   return (
@@ -271,7 +273,11 @@ export const FinanceTab: React.FC<Props> = ({ caseId }) => {
                   <p className="font-medium text-slate-900 dark:text-white">{e.description}</p>
                   <p className="text-slate-500">
                     {t.finance.expenseCategories[e.category] ?? e.category} · {e.expense_date}
-                    {e.billable ? ` · ${ct.billable}` : ` · ${ct.nonBillable}`}
+                    {billedExpenseIds.has(e.id)
+                      ? ` · ${ct.expenseOnInvoice}`
+                      : e.billable
+                        ? ` · ${ct.billable}`
+                        : ` · ${ct.nonBillable}`}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -314,6 +320,7 @@ export const FinanceTab: React.FC<Props> = ({ caseId }) => {
                 onPreviewPdf={() => handleInvoicePreview(inv)}
                 onEdit={() => setInvoiceEditId(inv.id)}
                 onDelete={inv.status === 'DRAFT' ? handleDeleteInvoice : undefined}
+                onSent={load}
               />
             ))}
           </div>
@@ -371,6 +378,8 @@ export const FinanceTab: React.FC<Props> = ({ caseId }) => {
         onOpenChange={setGenInvOpen}
         caseId={caseId}
         fees={fees}
+        expenses={expenses}
+        invoices={invoices}
         onSuccess={load}
         tvaStatus={tvaStatus}
       />

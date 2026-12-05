@@ -92,6 +92,8 @@ declare namespace API {
     /** Frozen at invoice creation — when false, TVA amounts are 0 and exoneration note applies. */
     tva_applicable?: boolean;
     tva_exoneration_note?: string | null;
+    shared_with_client?: boolean;
+    sent_to_client_at?: string | null;
   }
 
   interface FinancePaymentListItem {
@@ -163,6 +165,8 @@ declare namespace API {
     tva_exoneration_note?: string | null;
     amount_paid?: number;
     amount_outstanding?: number;
+    shared_with_client?: boolean;
+    sent_to_client_at?: string | null;
     items?: FinanceInvoiceItem[];
   }
 

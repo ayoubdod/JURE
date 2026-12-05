@@ -235,6 +235,7 @@ export const FinanceInvoicesTab: React.FC<Props> = ({
         onDelete={handleDelete}
         onDownloadPdf={handleDownloadPdf}
         onPreviewPdf={handlePreviewPdf}
+        onSent={() => void load()}
       />
 
       {!loading && totalCount > 0 ? (

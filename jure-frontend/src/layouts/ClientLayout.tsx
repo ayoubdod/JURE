@@ -6,6 +6,7 @@ import {
   Briefcase,
   FileText,
   Home,
+  Receipt,
   LogOut,
   Menu,
   MessageSquare,
@@ -41,6 +42,7 @@ const NAV = [
   { to: '/client/consultations', end: false, key: 'consultations' as const, icon: Scale },
   { to: '/client/messages', end: false, key: 'messages' as const, icon: MessageSquare },
   { to: '/client/documents', end: false, key: 'documents' as const, icon: FileText },
+  { to: '/client/invoices', end: false, key: 'invoices' as const, icon: Receipt },
   { to: '/client/notifications', end: false, key: 'notifications' as const, icon: Bell },
   { to: '/client/profile', end: false, key: 'profile' as const, icon: User },
 ];

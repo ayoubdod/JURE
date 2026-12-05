@@ -6,6 +6,7 @@ from rest_framework import serializers
 
 from finance.models import Expense, Fee, Invoice, InvoiceItem
 from finance.services.invoice_totals_service import (
+    attach_uninvoiced_billable_expenses,
     ensure_default_invoice_item,
     invoice_amount_outstanding,
     invoice_amount_paid,
@@ -126,6 +127,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'issue_date',
             'due_date',
             'notes',
+            'shared_with_client',
+            'sent_to_client_at',
             'items',
             'created_by',
             'created_at',
@@ -139,6 +142,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'tva_amount',
             'amount_ttc',
             'issued_date',
+            'shared_with_client',
+            'sent_to_client_at',
             'created_at',
             'updated_at',
         ]
@@ -282,6 +287,7 @@ class InvoiceCreateSerializer(serializers.ModelSerializer):
             replace_invoice_items(inv, items_data)
         else:
             ensure_default_invoice_item(inv)
+            attach_uninvoiced_billable_expenses(inv)
         inv.refresh_from_db()
         log_finance_action(
             cabinet=case.cabinet,

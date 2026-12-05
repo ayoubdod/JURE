@@ -39,7 +39,7 @@ declare namespace API {
         business_address?: string
         team_size?: string
         website?: string
-        client_type?: 'INDIVIDUAL' | 'COMPANY' | null
+        client_type?: 'INDIVIDUAL' | 'COMPANY' | 'NGO' | 'ADMINISTRATION' | null
         cabinet_name?: string
         company_name?: string
         organization?: { name?: string }
