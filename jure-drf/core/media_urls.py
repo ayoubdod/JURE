@@ -7,6 +7,8 @@ replacement gets a new URL and clients drop the previous picture.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from core.downloads import absolute_api_url
 
 
@@ -23,7 +25,7 @@ def versioned_api_url(request, path: str, file_field) -> str | None:
     if not version:
         return url
     sep = "&" if "?" in url else "?"
-    return f"{url}{sep}v={version}"
+    return f"{url}{sep}v={quote(version)}"
 
 
 def user_image_url(request, user) -> str | None:

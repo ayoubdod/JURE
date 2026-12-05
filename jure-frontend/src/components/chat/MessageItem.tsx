@@ -31,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { useAuthenticatedObjectUrl } from '@/lib/authenticatedMedia';
+import { openAuthenticatedFile, useAuthenticatedObjectUrl } from '@/lib/authenticatedMedia';
 import {
   coerceMessageSharedItem,
   getMessageType,
@@ -89,6 +89,10 @@ function ChatFileAttachment({
       target="_blank"
       rel="noopener noreferrer"
       download={name}
+      onClick={(event) => {
+        event.preventDefault();
+        void openAuthenticatedFile(href);
+      }}
       className={cn(
         'group flex w-full min-w-[230px] max-w-[300px] items-center gap-3 rounded-2xl px-3 py-2.5 no-underline transition-all duration-150',
         isOwn

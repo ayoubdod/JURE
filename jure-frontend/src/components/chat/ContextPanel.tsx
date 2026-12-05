@@ -24,12 +24,19 @@ import {
 } from '@/components/chat/SharedMessageCard';
 import LinkedMatterCard, { type LinkedMatterTab } from '@/components/chat/LinkedMatterCard';
 import { attachmentFileName, attachmentHref, getMemberPerson, isDocumentAttachment, isImageOrVideoAttachment, activeMemberships } from '@/components/chat/conversationUtils';
+import { openAuthenticatedFile, useAuthenticatedObjectUrl } from '@/lib/authenticatedMedia';
 import { useAppTranslation, intlLocale, formatTime } from '@/i18n';
 import { isOnlineUserId, personPresenceId, formatPresenceLastSeen, resolveLastSeenAt } from '@/lib/presence';
 import { isAwayLike, publicPresenceMode } from '@/lib/presenceMode';
 import { ModeDot } from '@/components/header/ModeMenu';
 import useChatStore from '@/stores/chatStore';
 import { useOnlineIds, useLastSeenById } from '@/hooks/useOnlinePresence';
+
+function PrivateThumb({ src, className }: { src: string; className?: string }) {
+  const objectUrl = useAuthenticatedObjectUrl(src);
+  if (!objectUrl) return null;
+  return <img src={objectUrl} alt="" className={className} />;
+}
 
 interface ContextPanelProps {
   conversation?: API.Conversation;
@@ -405,7 +412,7 @@ const ContextPanel: React.FC<ContextPanelProps> = ({
                 >
                   {thumb ? (
                     <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100 ring-1 ring-amber-200/60 dark:bg-slate-800 dark:ring-amber-900/40">
-                      <img src={thumb.src} alt="" className="h-full w-full object-cover" />
+                      <PrivateThumb src={thumb.src} className="h-full w-full object-cover" />
                       {thumb.isVideo ? (
                         <span className="absolute inset-0 flex items-center justify-center bg-black/30">
                           <Play className="h-3.5 w-3.5 fill-white text-white" />
@@ -476,13 +483,17 @@ const ContextPanel: React.FC<ContextPanelProps> = ({
                   rel="noopener noreferrer"
                   className="block overflow-hidden rounded-md border border-slate-200 bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D]/30 dark:border-slate-800 dark:bg-slate-800"
                   title={attachmentFileName(file.file)}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void openAuthenticatedFile(href);
+                  }}
                 >
                   {file.kind === 'image' ? (
-                    <img src={thumb} alt="" className="h-16 w-full object-cover" />
+                    <PrivateThumb src={thumb} className="h-16 w-full object-cover" />
                   ) : (
                     <span className="relative block h-16 w-full bg-slate-200 dark:bg-slate-800">
                       {file.thumbnail ? (
-                        <img src={thumb} alt="" className="h-full w-full object-cover" />
+                        <PrivateThumb src={thumb} className="h-full w-full object-cover" />
                       ) : null}
                       <span className="absolute inset-0 flex items-center justify-center bg-black/25">
                         <Play className="h-4 w-4 fill-white text-white" />
@@ -516,6 +527,10 @@ const ContextPanel: React.FC<ContextPanelProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-2.5 rounded-xl border border-slate-100 bg-white px-2 py-2 text-[12px] text-slate-700 transition-colors hover:border-[#64499D]/25 hover:bg-[#F7F4FF] dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-200 dark:hover:bg-[#64499D]/10"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void openAuthenticatedFile(href);
+                  }}
                 >
                   <span className="inline-flex h-8 w-8 shrink-0 flex-col items-center justify-center rounded-lg bg-[#64499D]/10 text-[#64499D] dark:bg-[#64499D]/20 dark:text-[#CFC2FF]">
                     <FileText className="h-3.5 w-3.5" />

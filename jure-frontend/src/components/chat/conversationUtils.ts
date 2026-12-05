@@ -200,8 +200,10 @@ export function getMessageLayoutMeta(messages: API.Message[], index: number): Me
 
 export function attachmentFileName(file: string): string {
   try {
-    const clean = file.split('?')[0];
-    const part = clean.split('/').filter(Boolean).pop() ?? file;
+    const parsed = new URL(file, 'http://local');
+    const version = parsed.searchParams.get('v');
+    if (version && version.includes('.')) return decodeURIComponent(version);
+    const part = parsed.pathname.split('/').filter(Boolean).pop() ?? file;
     return decodeURIComponent(part);
   } catch {
     return file;
