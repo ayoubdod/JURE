@@ -10,8 +10,25 @@ export type CabinetMemberPublic = {
   email: string;
 };
 
+const PROFILE_MEDIA_EVENT = 'jure:profile-media';
+
 let cache: Map<number, CabinetMemberPublic> | null = null;
 let loadPromise: Promise<Map<number, CabinetMemberPublic>> | null = null;
+
+/** Drop the shared member-photo cache and tell open screens to reload. */
+export function invalidateCabinetMemberDirectory() {
+  cache = null;
+  loadPromise = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(PROFILE_MEDIA_EVENT));
+  }
+}
+
+export function subscribeProfileMedia(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(PROFILE_MEDIA_EVENT, listener);
+  return () => window.removeEventListener(PROFILE_MEDIA_EVENT, listener);
+}
 
 function buildMap(members: API.CabinetMember[]): Map<number, CabinetMemberPublic> {
   const m = new Map<number, CabinetMemberPublic>();
@@ -67,11 +84,16 @@ export function useCabinetMemberDirectory() {
 
   useEffect(() => {
     let alive = true;
-    loadDirectory().then((map) => {
-      if (alive) setByKey(map);
-    });
+    const pull = () => {
+      loadDirectory().then((map) => {
+        if (alive) setByKey(map);
+      });
+    };
+    pull();
+    const unsubscribe = subscribeProfileMedia(pull);
     return () => {
       alive = false;
+      unsubscribe();
     };
   }, []);
 
@@ -91,10 +113,10 @@ export function useCabinetMemberDirectory() {
         if (!fromMap) return sessionRow;
         return {
           ...fromMap,
-          image: fromMap.image || sessionRow.image,
-          first_name: fromMap.first_name || sessionRow.first_name,
-          last_name: fromMap.last_name || sessionRow.last_name,
-          email: fromMap.email || sessionRow.email,
+          image: sessionRow.image,
+          first_name: sessionRow.first_name || fromMap.first_name,
+          last_name: sessionRow.last_name || fromMap.last_name,
+          email: sessionRow.email || fromMap.email,
         };
       }
 

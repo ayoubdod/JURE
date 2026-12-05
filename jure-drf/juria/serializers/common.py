@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from core.media_urls import user_image_url
+
 
 class JuriaPublicUserSerializer(serializers.Serializer):
     id = serializers.IntegerField()
@@ -10,17 +12,8 @@ class JuriaPublicUserSerializer(serializers.Serializer):
     initials = serializers.SerializerMethodField()
 
     def get_image(self, obj) -> str | None:
-        image = getattr(obj, "image", None)
-        if not image:
-            return None
-        try:
-            url = image.url
-        except Exception:
-            return None
-        request = self.context.get("request")
-        if request:
-            return request.build_absolute_uri(url)
-        return url
+        request = self.context.get("request") if self.context else None
+        return user_image_url(request, obj)
 
     def get_initials(self, obj) -> str:
         first = (getattr(obj, "first_name", "") or "").strip()

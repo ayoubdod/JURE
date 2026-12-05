@@ -3,7 +3,7 @@ from dj_rest_auth.serializers import UserDetailsSerializer
 from rest_framework import serializers
 
 from cabinets.models import Cabinet
-from core.downloads import absolute_api_url
+from core.media_urls import user_image_url
 from jurisdictions.scoping import serialize_jurisdiction
 
 from ..models import User
@@ -190,15 +190,6 @@ class CustomUserDetailsSerializer(UserDetailsSerializer):
         if hasattr(instance, "get_effective_mode"):
             instance.get_effective_mode()
         data = super().to_representation(instance)
-        if getattr(instance, "image", None):
-            request = self.context.get('request') if hasattr(self, 'context') else None
-            data['image'] = absolute_api_url(
-                request,
-                f"/api/v1/users/{instance.pk}/image/download/",
-            )
-        logo = data.get('logo')
-        if logo and not str(logo).startswith('http'):
-            request = self.context.get('request') if hasattr(self, 'context') else None
-            if request:
-                data['logo'] = request.build_absolute_uri(logo)
+        request = self.context.get('request') if hasattr(self, 'context') else None
+        data['image'] = user_image_url(request, instance)
         return data

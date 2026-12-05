@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from core.media_urls import cabinet_logo_url
+
 
 def _cabinet_for_user(obj):
     cabinet = None
@@ -17,6 +19,16 @@ class CabinetLogoField(serializers.ImageField):
         cabinet = _cabinet_for_user(obj)
         if cabinet:
             return getattr(cabinet, 'logo', None)
+        return None
+
+    def to_representation(self, value):
+        if not value:
+            return None
+        user = getattr(self.parent, "instance", None)
+        cabinet = _cabinet_for_user(user) if user is not None else None
+        request = self.context.get("request") if self.context else None
+        if cabinet is not None:
+            return cabinet_logo_url(request, cabinet)
         return None
 
 

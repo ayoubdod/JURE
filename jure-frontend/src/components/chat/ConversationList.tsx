@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, MessageSquarePlus, Search } from 'lucide-react';
+import { subscribeProfileMedia } from '@/hooks/useCabinetMemberDirectory';
 import { apiGetAllCabinetMembers } from '@/services/cabinet-member/api';
 import { Button } from '../ui/button';
 import UserAvatar, { getPersonImage, PresenceDot } from '../common/UserAvatar';
@@ -71,9 +72,24 @@ const ConversationList: React.FC<Props> = ({
 
   useEffect(() => {
     if (portalClient) return;
-    apiGetAllCabinetMembers({ expand: 'user' })
-      .then((res) => setMembers(res.data ?? []))
-      .catch(() => apiGetAllCabinetMembers().then((r) => setMembers(r.data ?? [])));
+    let alive = true;
+    const pull = () => {
+      apiGetAllCabinetMembers({ expand: 'user' })
+        .then((res) => {
+          if (alive) setMembers(res.data ?? []);
+        })
+        .catch(() =>
+          apiGetAllCabinetMembers().then((r) => {
+            if (alive) setMembers(r.data ?? []);
+          })
+        );
+    };
+    pull();
+    const unsubscribe = subscribeProfileMedia(pull);
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
   }, [portalClient]);
 
   const unreadByConversationId = chatStore.unreadByConversationId ?? {};

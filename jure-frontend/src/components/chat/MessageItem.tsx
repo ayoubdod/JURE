@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import useUserStore from '@/stores/userStore';
 import UserAvatar, { getPersonImage } from '@/components/common/UserAvatar';
+import { useCabinetMemberDirectory } from '@/hooks/useCabinetMemberDirectory';
 import { BACKEND_BASE_URL, MessageAttachmentKind } from '@/utils/constants';
 import AudioControl from './AudioControl';
 import MediaGalleryDialog from './MediaGalleryDialog';
@@ -203,6 +204,10 @@ const MessageItem: React.FC<MessageItemProps> = ({
     : sender
       ? getMemberPerson(sender)
       : null;
+  const lookupMember = useCabinetMemberDirectory();
+  const senderImage =
+    lookupMember(typeof senderId === 'number' ? senderId : Number(senderId))?.image ||
+    getPersonImage(senderUser as Record<string, unknown>);
   const senderName = senderUser
     ? senderUser.full_name?.trim() ||
       `${senderUser.first_name ?? ''} ${senderUser.last_name ?? ''}`.trim() ||
@@ -288,7 +293,7 @@ const MessageItem: React.FC<MessageItemProps> = ({
         {!isOwn && (
           isFirstInGroup ? (
             <UserAvatar
-              image={getPersonImage(senderUser as Record<string, unknown>)}
+              image={senderImage}
               firstName={senderUser?.first_name}
               lastName={senderUser?.last_name}
               size="xs"
@@ -625,7 +630,7 @@ const MessageItem: React.FC<MessageItemProps> = ({
           {!isOwn && (
             isFirstInGroup ? (
               <UserAvatar
-                image={getPersonImage(senderUser as Record<string, unknown>)}
+                image={senderImage}
                 firstName={senderUser?.first_name}
                 lastName={senderUser?.last_name}
                 size="xs"

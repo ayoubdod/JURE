@@ -1,9 +1,12 @@
+from django.shortcuts import get_object_or_404
 from rest_framework import response, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 
+from core.downloads import serve_file_field
 from core.utils import get_user_cabinet
 
+from ..models import Cabinet
 from ..serializers import CabinetSerializer
 
 
@@ -33,18 +36,23 @@ def my_cabinet(request):
         )
     
     if request.method == 'GET':
-        serializer = CabinetSerializer(cabinet)
-        data = serializer.data
-        # Build absolute URL for logo
-        if data.get('logo') and request:
-            data['logo'] = request.build_absolute_uri(data['logo'])
-        return response.Response(data)
+        serializer = CabinetSerializer(cabinet, context={'request': request})
+        return response.Response(serializer.data)
     
     # PATCH
-    serializer = CabinetSerializer(cabinet, data=request.data, partial=True)
+    serializer = CabinetSerializer(cabinet, data=request.data, partial=True, context={'request': request})
     serializer.is_valid(raise_exception=True)
     serializer.save()
-    data = serializer.data
-    if data.get('logo') and request:
-        data['logo'] = request.build_absolute_uri(data['logo'])
-    return response.Response(data)
+    cabinet.refresh_from_db()
+    return response.Response(CabinetSerializer(cabinet, context={'request': request}).data)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def cabinet_logo_download(request, pk):
+    """Stream the firm logo. Visible to members of that cabinet."""
+    cabinet = get_object_or_404(Cabinet, pk=pk)
+    mine = get_user_cabinet(request.user)
+    if not request.user.is_staff and (mine is None or mine.id != cabinet.id):
+        return response.Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    return serve_file_field(request, cabinet.logo)

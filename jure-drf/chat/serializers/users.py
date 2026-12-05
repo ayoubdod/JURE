@@ -1,6 +1,8 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from core.media_urls import user_image_url
+
 User = get_user_model()
 
 
@@ -20,6 +22,12 @@ class UserThinSerializer(serializers.ModelSerializer):
             "last_seen_at",
             "mode",
         )
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request") if self.context else None
+        data["image"] = user_image_url(request, instance)
+        return data
 
     def get_full_name(self, obj):
         fn = (getattr(obj, "first_name", None) or "").strip()
