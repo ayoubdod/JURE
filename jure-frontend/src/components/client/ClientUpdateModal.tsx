@@ -31,6 +31,11 @@ import { cn } from '@/lib/utils';
 import { localizeApiMessage, useAppTranslation } from '@/i18n';
 import { useToast } from '@/hooks/use-toast';
 import { devError } from '@/utils/devLog';
+import {
+  CLIENT_TYPES,
+  isOrgClientType,
+  normalizeClientType,
+} from '@/utils/clientType';
 import { digitsOnly } from './ClientFormLayout';
 import { ClientProfileFields } from './ClientCreateModal';
 
@@ -59,16 +64,19 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
     const schema = useMemo(
       () =>
         yup.object({
-          client_type: yup.string().oneOf(['INDIVIDUAL', 'COMPANY']).default('INDIVIDUAL'),
+          client_type: yup
+            .string()
+            .oneOf([...CLIENT_TYPES])
+            .default('INDIVIDUAL'),
           first_name: yup.string().when('client_type', {
-            is: 'COMPANY',
+            is: (v: string) => isOrgClientType(v),
             then: (s) =>
               s.trim().required(t.clients.validation.contactPersonRequired).min(2, t.clients.validation.firstNameMin),
             otherwise: (s) =>
               s.trim().required(t.clients.validation.firstNameRequired).min(2, t.clients.validation.firstNameMin),
           }),
           last_name: yup.string().when('client_type', {
-            is: 'COMPANY',
+            is: (v: string) => isOrgClientType(v),
             then: (s) =>
               s.trim().required(t.clients.validation.companyNameRequired).min(2, t.clients.validation.lastNameMin),
             otherwise: (s) =>
@@ -113,8 +121,8 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
         yupResolver(schemaRef.current)(values, context, options)) as unknown as Resolver<API.ClientUpdateForm>,
     });
 
-    const clientType = mainForm.watch('client_type') || 'INDIVIDUAL';
-    const isCompany = clientType === 'COMPANY';
+    const clientType = normalizeClientType(mainForm.watch('client_type'));
+    const isOrg = isOrgClientType(clientType);
 
     const valuesFromClient = (inst: API.Client): API.ClientUpdateForm => {
       const apiIf = (inst as API.Client & { if?: string | null }).if;
@@ -127,7 +135,7 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
         address: inst.address || '',
         ice: inst.ice ?? '',
         fiscal_if: inst.fiscal_if ?? apiIf ?? '',
-        client_type: inst.client_type === 'COMPANY' ? 'COMPANY' : 'INDIVIDUAL',
+        client_type: normalizeClientType(inst.client_type),
       };
     };
 
@@ -152,7 +160,7 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
       if (!isOpen) return;
       const timer = window.setTimeout(() => firstFieldRef.current?.focus(), 40);
       return () => window.clearTimeout(timer);
-    }, [isOpen, isCompany]);
+    }, [isOpen, isOrg]);
 
     const fieldError = (name: keyof API.ClientCreateForm) =>
       mainForm.formState.errors[name as keyof API.ClientUpdateForm]?.message as string | undefined;
@@ -203,8 +211,8 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
       const apiIf = (instance as API.Client & { if?: string | null }).if;
       const prevIf = digitsOnly(instance.fiscal_if ?? apiIf ?? '');
       const prevIce = digitsOnly(instance.ice);
-      const nextType = data.client_type || 'INDIVIDUAL';
-      const prevType = instance.client_type === 'COMPANY' ? 'COMPANY' : 'INDIVIDUAL';
+      const nextType = normalizeClientType(data.client_type);
+      const prevType = normalizeClientType(instance.client_type);
 
       const hasChanges =
         data.first_name.trim() !== (instance.first_name || '') ||
@@ -259,7 +267,7 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
     };
 
     const onInvalid = () => {
-      const order: (keyof API.ClientUpdateForm)[] = isCompany
+      const order: (keyof API.ClientUpdateForm)[] = isOrg
         ? ['last_name', 'first_name', 'email', 'phone', 'address', 'ice', 'fiscal_if']
         : ['first_name', 'last_name', 'email', 'phone', 'address', 'ice', 'fiscal_if'];
       const first = order.find((key) => mainForm.formState.errors[key]);
@@ -330,7 +338,7 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
               </Button>
               <div className="relative flex items-start gap-3">
                 <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#64499D] shadow-sm ring-1 ring-[#64499D]/15 dark:bg-zinc-900 dark:text-[#CFC2FF] dark:ring-[#8B6FD1]/25">
-                  {isCompany ? <Building2 className="h-4 w-4" aria-hidden /> : <User className="h-4 w-4" aria-hidden />}
+                  {isOrg ? <Building2 className="h-4 w-4" aria-hidden /> : <User className="h-4 w-4" aria-hidden />}
                 </div>
                 <div className="min-w-0 pt-0.5">
                   <DialogTitle className="text-[17px] font-semibold tracking-tight text-slate-900 dark:text-zinc-50">
@@ -359,7 +367,7 @@ const ClientUpdateModal = forwardRef<ClientUpdateModalRef, ClientUpdateModalProp
                 <ClientProfileFields
                   formId={formId}
                   t={t}
-                  isCompany={isCompany}
+                  clientType={clientType}
                   isBusy={fieldsBusy}
                   fieldError={fieldError}
                   mainForm={mainForm as unknown as UseFormReturn<API.ClientCreateForm>}

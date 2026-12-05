@@ -87,6 +87,7 @@ const ClientConsultationNewPage = lazyRoute(() => import("./pages/client/ClientC
 const ClientConsultationDetailPage = lazyRoute(() => import("./pages/client/ClientConsultationDetailPage"));
 const ClientMessagesPage = lazyRoute(() => import("./pages/client/ClientMessagesPage"));
 const ClientDocumentsPage = lazyRoute(() => import("./pages/client/ClientDocumentsPage"));
+const ClientInvoicesPage = lazyRoute(() => import("./pages/client/ClientInvoicesPage"));
 const ClientNotificationsPage = lazyRoute(() => import("./pages/client/ClientNotificationsPage"));
 const ClientProfilePage = lazyRoute(() => import("./pages/client/ClientProfilePage"));
 const ConsultationRequestWorkspacePage = lazyRoute(
@@ -349,6 +350,7 @@ const router = createBrowserRouter([
       },
       { path: "messages", element: app(<ClientMessagesPage />, "client") },
       { path: "documents", element: app(<ClientDocumentsPage />, "client") },
+      { path: "invoices", element: app(<ClientInvoicesPage />, "client") },
       { path: "notifications", element: app(<ClientNotificationsPage />, "client") },
       { path: "profile", element: app(<ClientProfilePage />, "client") },
     ],

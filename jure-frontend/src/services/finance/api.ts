@@ -117,6 +117,20 @@ export type PatchInvoiceStatusBody = {
 export const patchInvoiceStatus = (invoiceId: number, data: PatchInvoiceStatusBody) =>
   axiosInstance.patch<API.FinanceInvoiceDetail>(`${FINANCE_BASE}invoices/${invoiceId}/status/`, data);
 
+export type SendInvoiceToClientResult = {
+  email_sent: boolean;
+  shared_with_client: boolean;
+  sent_to: string;
+  sent_to_client_at: string | null;
+  invoice: API.FinanceInvoiceDetail;
+};
+
+/** POST /finance/invoices/:id/send-to-client/ — portal + email with PDF. */
+export const sendInvoiceToClient = (invoiceId: number) =>
+  axiosInstance.post<SendInvoiceToClientResult>(
+    `${FINANCE_BASE}invoices/${invoiceId}/send-to-client/`,
+  );
+
 /** POST /cases/:id/fees/ — matches Django: optional lawyer_id = User.pk from GET /cabinets/members/. */
 export type AddFeeBody = {
   fee_type: API.FinanceFeeType;

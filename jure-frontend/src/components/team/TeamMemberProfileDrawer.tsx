@@ -44,6 +44,7 @@ import {
 import { useNavigate } from 'react-router';
 import { getStatusColor } from '@/utils/caseCardHelpers';
 import { getCabinetMemberRouteId, getMemberCaseCounts } from '@/utils/cabinetMemberHelpers';
+import { navigateToCase } from '@/lib/caseRoutes';
 import { useToast } from '@/hooks/use-toast';
 import { formatDate, useAppTranslation } from '@/i18n';
 import { CaseStatus } from '@/utils/constants';
@@ -186,12 +187,9 @@ const TeamMemberProfileDrawer = forwardRef<
   };
 
   const goToCase = (caseItem: API.Case) => {
-    const q = (caseItem.reference || caseItem.title || '').trim();
-    if (q) {
-      navigate({ pathname: '/dashboard/cases', search: `?search=${encodeURIComponent(q)}` });
-    } else {
-      navigate('/dashboard/cases');
-    }
+    const id = Number(caseItem.id);
+    if (!Number.isFinite(id)) return;
+    void navigateToCase(navigate, caseItem);
   };
 
   const handleCall = () => {

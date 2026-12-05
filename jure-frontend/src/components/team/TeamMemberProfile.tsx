@@ -285,7 +285,7 @@ export function ProfileWorkspaceSkeleton() {
           </div>
         </div>
       </div>
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] xl:gap-8">
         <Skeleton className="h-[640px] w-full rounded-2xl" />
         <Skeleton className="h-[640px] w-full rounded-2xl" />
       </div>
@@ -547,9 +547,9 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
   ];
 
   return (
-    <div className="mx-auto max-w-[1180px] px-1 pb-12 sm:px-2">
-      <section className={cn(surface, 'mb-6 p-4 sm:px-5 sm:py-4')}>
-        <div className="flex items-center gap-3.5 sm:gap-4">
+    <div className="mx-auto w-full min-w-0 max-w-[1180px] pb-8 sm:pb-12">
+      <section className={cn(surface, 'mb-4 p-3.5 sm:mb-6 sm:p-4 sm:px-5')}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
           <div className="relative shrink-0">
             <div
               className={cn(
@@ -568,9 +568,9 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
             <PresenceDot online={isOnline} className="bottom-0.5 end-0.5 h-3 w-3 ring-2 ring-white dark:ring-slate-900 border-0" />
           </div>
 
-          <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold leading-tight tracking-tight text-slate-900 dark:text-white">
+              <h1 className="break-words text-lg font-semibold leading-tight tracking-tight text-slate-900 dark:text-white sm:truncate">
                 {fullName}
               </h1>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
@@ -604,13 +604,13 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
               </p>
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="flex w-full flex-col gap-2 min-[420px]:flex-row sm:w-auto sm:shrink-0">
               {contactHref && (
                 <Button
                   asChild
                   variant="outline"
                   size="sm"
-                  className="h-8 rounded-md border-[#64499D]/40 px-3 text-[#64499D] hover:bg-[#64499D]/10 dark:border-[#C4B5FD]/40 dark:text-[#C4B5FD] dark:hover:bg-[#C4B5FD]/10"
+                  className="h-9 w-full rounded-md border-[#64499D]/40 px-3 text-[#64499D] hover:bg-[#64499D]/10 sm:h-8 sm:w-auto dark:border-[#C4B5FD]/40 dark:text-[#C4B5FD] dark:hover:bg-[#C4B5FD]/10"
                 >
                   <a href={contactHref}>
                     <Phone className="h-3.5 w-3.5" />
@@ -621,7 +621,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
               <Button
                 type="button"
                 size="sm"
-                className="h-8 rounded-md bg-[#64499D] px-3 text-white hover:bg-[#543d86] dark:bg-[#7C6BB8] dark:hover:bg-[#8B6FD1]"
+                className="h-9 w-full rounded-md bg-[#64499D] px-3 text-white hover:bg-[#543d86] sm:h-8 sm:w-auto dark:bg-[#7C6BB8] dark:hover:bg-[#8B6FD1]"
                 onClick={openEdit}
               >
                 <Edit className="h-3.5 w-3.5" />
@@ -632,9 +632,9 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <aside className={cn(surface, 'order-2 divide-y divide-slate-100 overflow-hidden dark:divide-slate-800 lg:order-1')}>
-          <section id="profile-contact-section" className="scroll-mt-24 p-6">
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] xl:gap-8">
+        <aside className={cn(surface, 'divide-y divide-slate-100 overflow-hidden dark:divide-slate-800')}>
+          <section id="profile-contact-section" className="scroll-mt-24 p-4 sm:p-6">
             <h2 className={sectionTitleClass}>{p.contactInformation}</h2>
             <div className="mt-5">
               {contactRows.map((row) => {
@@ -680,22 +680,22 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
           </section>
 
           {overviewRows.length > 0 && (
-            <section className="p-6">
+            <section className="p-4 sm:p-6">
               <h2 className={sectionTitleClass}>{p.professionalOverview}</h2>
               <dl className="mt-5 space-y-3.5">
                 {overviewRows.map((row) => (
-                  <div key={row.label} className="flex items-baseline justify-between gap-4">
-                    <dt className="text-[12px] text-slate-500 dark:text-slate-400">{row.label}</dt>
-                    <dd className="text-end text-sm font-semibold text-slate-900 dark:text-slate-100">{row.value}</dd>
+                  <div key={row.label} className="flex items-start justify-between gap-3">
+                    <dt className="shrink-0 text-[12px] text-slate-500 dark:text-slate-400">{row.label}</dt>
+                    <dd className="min-w-0 break-words text-end text-sm font-semibold text-slate-900 dark:text-slate-100">{row.value}</dd>
                   </div>
                 ))}
               </dl>
             </section>
           )}
 
-          <section className="p-6">
+          <section className="p-4 sm:p-6">
             <h2 className={sectionTitleClass}>{p.workload}</h2>
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:gap-3">
               {[
                 {
                   icon: FolderOpen,
@@ -764,7 +764,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
             </div>
           </section>
 
-          <section className="p-6">
+          <section className="p-4 sm:p-6">
             <h2 className={sectionTitleClass}>{p.quickActions}</h2>
             <nav className="mt-3" aria-label={p.quickActions}>
               <ul className="flex flex-col">
@@ -796,7 +796,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
           </section>
         </aside>
 
-        <section className={cn(surface, 'order-1 p-6 sm:p-7 lg:order-2')}>
+        <section className={cn(surface, 'min-w-0 p-4 sm:p-6 lg:p-7')}>
           <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
@@ -820,7 +820,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
           </div>
 
           <div
-            className="mb-5 flex flex-wrap gap-2"
+            className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
             role="tablist"
             aria-label={p.filterByStatus}
           >
@@ -836,7 +836,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
                   role="tab"
                   onClick={() => setSelectedStatus(value)}
                   className={cn(
-                    'inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150',
+                    'inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors duration-150',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D]/35',
                     active
                       ? 'bg-[#64499D] text-white shadow-sm dark:bg-[#7C6BB8]'
@@ -905,7 +905,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
                       }
                     }}
                     className={cn(
-                      'group relative cursor-pointer rounded-xl border border-slate-200/90 bg-white px-4 py-3.5',
+                      'group relative cursor-pointer rounded-xl border border-slate-200/90 bg-white px-3 py-3 sm:px-4 sm:py-3.5',
                       'transition-[border-color,box-shadow,background-color,transform] duration-200',
                       'hover:-translate-y-px hover:border-[#64499D]/40 hover:bg-[#F7F4FF] hover:shadow-[0_6px_18px_rgba(100,73,157,0.10)] motion-reduce:hover:translate-y-0',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D]/30',
@@ -936,7 +936,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-8 w-8 opacity-0 transition-opacity hover:bg-slate-100 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-slate-800"
+                              className="h-8 w-8 opacity-100 transition-opacity hover:bg-slate-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 dark:hover:bg-slate-800"
                               aria-label={p.moreActions}
                             >
                               <MoreVertical className="h-3.5 w-3.5" />
@@ -1000,7 +1000,7 @@ const TeamMemberProfile: React.FC<Props> = ({ profile, onUpdateSuccess }) => {
                         </span>
                       </div>
                     </div>
-                    <h3 className="mt-1.5 text-sm font-semibold text-slate-900 transition-colors group-hover:text-[#64499D] dark:text-white dark:group-hover:text-[#C4B5FD]">
+                    <h3 className="mt-1.5 break-words text-sm font-semibold text-slate-900 transition-colors group-hover:text-[#64499D] dark:text-white dark:group-hover:text-[#C4B5FD]">
                       {c.title || c.reference || `Case #${c.id}`}
                     </h3>
                     <p className={cn('mt-1 text-[11px]', dateCls)}>

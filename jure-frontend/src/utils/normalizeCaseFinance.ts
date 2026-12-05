@@ -98,7 +98,22 @@ export function normalizeCaseFinancePayload(raw: unknown): API.FinanceCasePayloa
       tva_exoneration_note: (inv.tva_exoneration_note as string | null) ?? null,
       amount_paid: num(inv.amount_paid),
       amount_outstanding: num(inv.amount_outstanding),
-      items: Array.isArray(inv.items) ? (inv.items as API.FinanceInvoiceItem[]) : [],
+      shared_with_client: Boolean(inv.shared_with_client),
+      sent_to_client_at: (inv.sent_to_client_at as string | null) ?? null,
+      items: Array.isArray(inv.items)
+        ? inv.items.map((raw) => {
+            const it = asRecord(raw) ?? {};
+            return {
+              id: num(it.id),
+              description: str(it.description),
+              quantity: num(it.quantity ?? 1),
+              unit_price: num(it.unit_price),
+              amount: num(it.amount),
+              fee: it.fee != null ? num(it.fee) : null,
+              expense: it.expense != null ? num(it.expense) : null,
+            };
+          })
+        : [],
     };
   });
 

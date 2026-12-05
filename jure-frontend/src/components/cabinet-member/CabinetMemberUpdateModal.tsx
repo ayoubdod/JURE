@@ -51,6 +51,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useAppTranslation, localizeApiMessage } from '@/i18n';
 import { useToast } from '@/hooks/use-toast';
+import useUserStore from '@/stores/userStore';
 
 const ALL_ROLES: API.Role[] = ['VIEWER', 'ASSISTANT', 'LAWYER', 'MANAGER', 'ADMIN', 'OWNER'];
 
@@ -86,6 +87,15 @@ function initialsFrom(first: string, last: string) {
   return `${a}${b}`.toUpperCase();
 }
 
+function messageFromApiError(err: unknown): string | null {
+  if (!isAxiosError(err)) return null;
+  const payload = err.response?.data as { error?: unknown; detail?: unknown } | undefined;
+  const raw = payload?.error ?? payload?.detail;
+  if (typeof raw === 'string' && raw.trim()) return localizeApiMessage(raw, raw);
+  if (Array.isArray(raw) && typeof raw[0] === 'string') return localizeApiMessage(raw[0], raw[0]);
+  return null;
+}
+
 function valuesFromMember(member: API.CabinetMember): API.CabinetMemberUpdateForm {
   return {
     id: member.id,
@@ -114,6 +124,7 @@ const CabinetMemberUpdateModal = forwardRef<
 >(({ onSuccess }, ref) => {
   const { t, tf } = useAppTranslation();
   const { toast } = useToast();
+  const { user } = useUserStore();
   const formId = useId();
   const firstNameRef = useRef<HTMLInputElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -138,7 +149,7 @@ const CabinetMemberUpdateModal = forwardRef<
         email: yup.string().email(t.validation.invalidEmail).required(t.team.validation.emailRequired),
         phone: yup.string().required(t.team.validation.phoneRequired),
         is_active: yup.boolean().default(true),
-        address: yup.string().required(t.team.validation.addressRequired),
+        address: yup.string().trim().max(256).optional().default(''),
         role: yup.string().oneOf(['OWNER', 'ADMIN', 'MANAGER', 'LAWYER', 'ASSISTANT', 'VIEWER']).optional(),
       }),
     [t]
@@ -206,12 +217,30 @@ const CabinetMemberUpdateModal = forwardRef<
     setPhotoRemoved(true);
   };
 
+  const publishSaved = (merged: API.CabinetMember) => {
+    const current = useUserStore.getState().user;
+    if (current && current.id === merged.id) {
+      useUserStore.setState({
+        user: {
+          ...current,
+          first_name: merged.first_name,
+          last_name: merged.last_name,
+          email: merged.email,
+          phone: merged.phone,
+          image: merged.image || '',
+        },
+      });
+    }
+    onSuccess?.(merged);
+  };
+
   const handleSubmit = async (data: API.CabinetMemberUpdateForm) => {
     if (!instance) return;
     setSubmitPhase('loading');
     try {
       const routeId = getCabinetMemberRouteId(instance);
-      const roleChanged = data.role != null && data.role !== instance.role;
+      const isSelf = user?.id != null && user.id === instance.id;
+      const roleChanged = !isSelf && data.role != null && data.role !== instance.role;
 
       const profileRes = await apiUpdateCabinetMember({
         id: routeId,
@@ -219,12 +248,20 @@ const CabinetMemberUpdateModal = forwardRef<
         last_name: data.last_name?.trim(),
         email: data.email?.trim(),
         phone: data.phone,
-        address: data.address?.trim(),
+        address: data.address?.trim() ?? '',
         is_active: data.is_active,
-        ...(photoRemoved && !photoFile ? { image: '' } : {}),
       });
 
       let merged = { ...instance, ...profileRes.data, id: instance.id } as API.CabinetMember;
+
+      if (photoRemoved && !photoFile) {
+        try {
+          const cleared = await apiUpdateCabinetMember({ id: routeId, image: null });
+          merged = { ...merged, ...cleared.data, id: instance.id };
+        } catch {
+          // Name and contact are already saved. Photo removal must not discard them.
+        }
+      }
 
       if (photoFile) {
         try {
@@ -236,8 +273,21 @@ const CabinetMemberUpdateModal = forwardRef<
       }
 
       if (roleChanged && data.role) {
-        const roleRes = await apiUpdateCabinetMemberRole({ id: routeId, role: data.role });
-        merged = { ...merged, ...roleRes.data, id: instance.id };
+        try {
+          const roleRes = await apiUpdateCabinetMemberRole({ id: routeId, role: data.role });
+          merged = { ...merged, ...roleRes.data, id: instance.id };
+        } catch (roleErr) {
+          const message = messageFromApiError(roleErr);
+          if (message) mainForm.setError('role', { message });
+          publishSaved(merged);
+          setSubmitPhase('idle');
+          toast({
+            title: t.team.modal.updateFailed,
+            description: message || t.team.modal.updateFailed,
+            variant: 'destructive',
+          });
+          return;
+        }
       }
 
       setSubmitPhase('success');
@@ -248,7 +298,7 @@ const CabinetMemberUpdateModal = forwardRef<
         }),
       });
       await new Promise((resolve) => window.setTimeout(resolve, 220));
-      onSuccess?.(merged);
+      publishSaved(merged);
       setIsOpen(false);
       setSubmitPhase('idle');
     } catch (err) {
@@ -259,14 +309,28 @@ const CabinetMemberUpdateModal = forwardRef<
         keys.forEach((key) => {
           mainForm.setError(key as keyof API.CabinetMemberUpdateForm, { message: remoteValidation[key] });
         });
-        const payload = err.response?.data as { error?: string; detail?: string } | undefined;
-        const msg = payload?.error ?? payload?.detail;
-        if (typeof msg === 'string' && msg && keys.length === 0) {
-          mainForm.setError('role', { message: localizeApiMessage(msg, msg) });
+        const message = messageFromApiError(err);
+        if (message && keys.length === 0) {
+          mainForm.setError('role', { message });
         }
-        const focusKey = keys[0] === 'role' || (!keys[0] && msg) ? `${formId}-role-VIEWER` : keys[0] ? `${formId}-${keys[0]}` : null;
-        if (focusKey) document.getElementById(focusKey)?.focus();
+        const focusKey = keys[0] === 'role' || (!keys[0] && message) ? `${formId}-role-VIEWER` : keys[0] ? `${formId}-${keys[0]}` : null;
+        const focusEl = focusKey ? document.getElementById(focusKey) : null;
+        focusEl?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        focusEl?.focus();
+        if (keys.length === 0) {
+          toast({
+            title: t.team.modal.updateFailed,
+            description: message || t.team.modal.updateFailed,
+            variant: 'destructive',
+          });
+        }
+        return;
       }
+      toast({
+        title: t.team.modal.updateFailed,
+        description: t.team.modal.updateFailed,
+        variant: 'destructive',
+      });
     }
   };
 
@@ -279,13 +343,21 @@ const CabinetMemberUpdateModal = forwardRef<
       'address',
     ];
     const first = order.find((key) => mainForm.formState.errors[key]);
-    if (first) document.getElementById(`${formId}-${first}`)?.focus();
+    const el = first ? document.getElementById(`${formId}-${first}`) : null;
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el?.focus();
+    toast({
+      title: t.team.addPage.missingTitle,
+      description: t.team.addPage.missingDesc,
+      variant: 'destructive',
+    });
   };
 
   const firstName = mainForm.watch('first_name') || '';
   const lastName = mainForm.watch('last_name') || '';
   const currentRole = mainForm.watch('role') || instance?.role || 'VIEWER';
   const displayRole = ALL_ROLES.includes(currentRole) ? currentRole : 'VIEWER';
+  const isSelf = user?.id != null && instance?.id != null && user.id === instance.id;
   const isActive = mainForm.watch('is_active') ?? true;
   const rolePermissions = getRolePermissions(displayRole);
   const initials = initialsFrom(firstName, lastName);
@@ -522,11 +594,15 @@ const CabinetMemberUpdateModal = forwardRef<
                   </div>
                 </FormSection>
 
-                <FormSection index="03" title={t.team.modal.sectionAccess} hint={t.team.modal.roleHint}>
+                <FormSection
+                  index="03"
+                  title={t.team.modal.sectionAccess}
+                  hint={isSelf ? t.team.modal.ownRoleHint : t.team.modal.roleHint}
+                >
                   <RadioGroup
                     value={displayRole}
                     onValueChange={(value) => {
-                      if (!value) return;
+                      if (!value || isSelf || isBusy) return;
                       mainForm.setValue('role', value as API.Role, { shouldDirty: true });
                     }}
                     className="grid grid-cols-1 gap-2 sm:grid-cols-2"
@@ -538,11 +614,12 @@ const CabinetMemberUpdateModal = forwardRef<
                         <div
                           key={role}
                           onClick={() => {
-                            if (isBusy) return;
+                            if (isBusy || isSelf) return;
                             mainForm.setValue('role', role, { shouldDirty: true });
                           }}
                           className={cn(
-                            'relative flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 transition-all duration-200',
+                            'relative flex items-start gap-3 rounded-xl border px-3.5 py-3 transition-all duration-200',
+                            isSelf ? 'cursor-default opacity-80' : 'cursor-pointer',
                             'focus-within:ring-2 focus-within:ring-[#64499D]/30',
                             selected
                               ? 'border-[#64499D]/40 bg-[#F7F4FF] shadow-sm dark:border-[#8B6FD1]/40 dark:bg-[#64499D]/15'
@@ -552,7 +629,7 @@ const CabinetMemberUpdateModal = forwardRef<
                           <RadioGroupItem
                             id={`${formId}-role-${role}`}
                             value={role}
-                            disabled={isBusy}
+                            disabled={isBusy || isSelf}
                             className="mt-0.5"
                             aria-describedby={`${formId}-role-${role}-desc`}
                           />
@@ -697,20 +774,20 @@ const CabinetMemberUpdateModal = forwardRef<
               </div>
             </div>
 
-            <DialogFooter className="shrink-0 flex-row items-center justify-end gap-2.5 space-x-0 border-t border-slate-200 bg-white px-6 py-3.5 dark:border-zinc-800 dark:bg-zinc-950 sm:flex-row sm:space-x-0 md:px-7">
+            <DialogFooter className="shrink-0 flex-col-reverse gap-2 space-x-0 border-t border-slate-200 bg-white px-4 py-3.5 dark:border-zinc-800 dark:bg-zinc-950 sm:flex-row sm:items-center sm:justify-end sm:space-x-0 sm:px-6 md:px-7">
               <Button
                 type="button"
                 variant="outline"
                 onClick={hide}
                 disabled={isBusy}
-                className="h-10 border-slate-200 px-4 dark:border-zinc-700"
+                className="h-10 w-full border-slate-200 px-4 sm:w-auto dark:border-zinc-700"
               >
                 {t.common.cancel}
               </Button>
               <Button
                 type="submit"
                 disabled={isBusy}
-                className="h-10 min-w-[180px] bg-[#64499D] px-4 text-white hover:bg-[#4D3680]"
+                className="h-10 w-full bg-[#64499D] px-4 text-white hover:bg-[#4D3680] sm:w-auto sm:min-w-[180px]"
               >
                 {submitPhase === 'loading' ? (
                   <>

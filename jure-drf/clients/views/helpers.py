@@ -11,7 +11,7 @@ def _profile_payload_from_request(data):
         raw = data.get('if') if 'if' in data else data.get('fiscal_if')
         payload['if_number'] = (raw or '').strip() or None
     client_type = data.get('client_type')
-    if client_type in (Client.ClientType.INDIVIDUAL, Client.ClientType.COMPANY):
+    if client_type in {choice.value for choice in Client.ClientType}:
         payload['client_type'] = client_type
     return payload
 

@@ -1,0 +1,10 @@
+Facture {{ invoice_number }}
+
+{{ intro }}
+
+Dossier : {{ matter }}
+Montant TTC : {{ amount_ttc }}
+Échéance : {{ due_date }}
+
+Le PDF est joint à cet e-mail. La facture est aussi disponible dans votre espace client :
+{{ cta_url }}

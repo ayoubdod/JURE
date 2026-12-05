@@ -40,6 +40,8 @@ class FirmInvoiceListSerializer(serializers.ModelSerializer):
             'due_date',
             'tva_applicable',
             'tva_exoneration_note',
+            'shared_with_client',
+            'sent_to_client_at',
         ]
 
     def get_case_reference(self, obj):

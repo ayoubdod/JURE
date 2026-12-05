@@ -7,6 +7,7 @@ from .case_invoice_views import (
     InvoiceDetailView,
     InvoiceListCreateView,
     InvoicePdfView,
+    InvoiceSendToClientView,
     InvoiceStatusPatchView,
 )
 from .case_payment_views import PaymentDetailView, PaymentListCreateView
@@ -23,6 +24,7 @@ __all__ = [
     'InvoiceDetailView',
     'InvoiceListCreateView',
     'InvoicePdfView',
+    'InvoiceSendToClientView',
     'InvoiceStatusPatchView',
     'PaymentDetailView',
     'PaymentListCreateView',

@@ -99,3 +99,26 @@ export const apiGetPortalCase = (id: number | string) =>
 
 export const apiListPortalDocuments = () =>
   axiosInstance.get<PortalDocument[]>(`${BASE}documents/`);
+
+export type PortalInvoice = {
+  id: number;
+  number: string;
+  status: string;
+  amountHt: number;
+  tva: number;
+  amountTtc: number;
+  currency: string;
+  issueDate: string | null;
+  dueDate: string | null;
+  sentAt: string | null;
+  caseId: number | null;
+  caseReference: string;
+  caseTitle: string;
+  firmName: string | null;
+};
+
+export const apiListPortalInvoices = () =>
+  axiosInstance.get<PortalInvoice[]>(`${BASE}invoices/`);
+
+export const apiDownloadPortalInvoicePdf = (invoiceId: number) =>
+  axiosInstance.get<Blob>(`${BASE}invoices/${invoiceId}/pdf/`, { responseType: 'blob' });

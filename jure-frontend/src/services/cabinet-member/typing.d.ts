@@ -83,7 +83,7 @@ declare namespace API {
         phone?:string;
         address?:string;
         country?: string;
-        image?: string;
+        image?: string | null;
         role?: Role;
     }
 

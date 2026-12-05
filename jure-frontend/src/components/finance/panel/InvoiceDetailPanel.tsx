@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { X, Download, ExternalLink, Trash2 } from 'lucide-react';
+import { SendInvoiceButton } from '@/components/finance/SendInvoiceButton';
 import { cn } from '@/lib/utils';
 import { formatMAD } from '@/utils/formatMAD';
 import {
@@ -210,6 +211,16 @@ export const InvoiceDetailPanel: React.FC<Props> = ({
                       </p>
                     )}
                   </div>
+                  {(data.items ?? []).length > 0 ? (
+                    <ul className="space-y-1 border-t border-slate-100 pt-2 dark:border-slate-800">
+                      {data.items!.map((item) => (
+                        <li key={item.id} className="flex justify-between gap-3">
+                          <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{item.description}</span>
+                          <span className="shrink-0 tabular-nums">{formatMAD(item.amount, lang)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                   <div className="grid grid-cols-1 gap-1 border-t border-slate-100 pt-2 dark:border-slate-800">
                     <div className="flex justify-between">
                       <span className="text-slate-500">{t.finance.columns.amountHt}</span>
@@ -286,6 +297,19 @@ export const InvoiceDetailPanel: React.FC<Props> = ({
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
+            {data && data.status !== 'CANCELLED' ? (
+              <SendInvoiceButton
+                invoiceId={data.id}
+                status={data.status}
+                alreadySent={Boolean(data.shared_with_client)}
+                onSent={() => {
+                  onInvoiceMutated?.();
+                  getInvoiceDetail(data.id)
+                    .then((res) => setData(res.data))
+                    .catch(() => undefined);
+                }}
+              />
+            ) : null}
             <Button
               type="button"
               variant="outline"

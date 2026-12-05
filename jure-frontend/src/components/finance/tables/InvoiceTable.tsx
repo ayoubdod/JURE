@@ -1,5 +1,6 @@
 import React from 'react';
 import { Download, Eye, ExternalLink, Pencil, Trash2 } from 'lucide-react';
+import { SendInvoiceButton } from '@/components/finance/SendInvoiceButton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { formatMAD } from '@/utils/formatMAD';
@@ -19,6 +20,7 @@ type Props = {
   onDelete: (row: Row) => void;
   onDownloadPdf: (row: Row) => void;
   onPreviewPdf: (row: Row) => void;
+  onSent?: () => void;
 };
 
 const statusClass: Record<API.FinanceInvoiceStatus, string> = {
@@ -50,6 +52,7 @@ function ActionButtons({
   onDelete,
   onDownloadPdf,
   onPreviewPdf,
+  onSent,
   downloadLabel,
   previewLabel,
 }: {
@@ -59,11 +62,19 @@ function ActionButtons({
   onDelete: (row: Row) => void;
   onDownloadPdf: (row: Row) => void;
   onPreviewPdf: (row: Row) => void;
+  onSent?: () => void;
   downloadLabel: string;
   previewLabel: string;
 }) {
   return (
     <div className="inline-flex flex-wrap justify-end gap-1">
+      <SendInvoiceButton
+        invoiceId={row.id}
+        status={row.status}
+        alreadySent={Boolean(row.shared_with_client)}
+        size="icon"
+        onSent={() => onSent?.()}
+      />
       <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title={downloadLabel} onClick={() => onDownloadPdf(row)}>
         <Download className="h-4 w-4" />
       </Button>
@@ -95,6 +106,7 @@ export const InvoiceTable: React.FC<Props> = ({
   onDelete,
   onDownloadPdf,
   onPreviewPdf,
+  onSent,
 }) => {
   const { t, lang } = useAppTranslation();
 
@@ -156,6 +168,7 @@ export const InvoiceTable: React.FC<Props> = ({
                   onDelete={onDelete}
                   onDownloadPdf={onDownloadPdf}
                   onPreviewPdf={onPreviewPdf}
+                  onSent={onSent}
                   downloadLabel={t.finance.downloadPdf}
                   previewLabel={t.finance.previewPdf}
                 />
@@ -239,6 +252,7 @@ export const InvoiceTable: React.FC<Props> = ({
                         onDelete={onDelete}
                         onDownloadPdf={onDownloadPdf}
                         onPreviewPdf={onPreviewPdf}
+                        onSent={onSent}
                         downloadLabel={t.finance.downloadPdf}
                         previewLabel={t.finance.previewPdf}
                       />

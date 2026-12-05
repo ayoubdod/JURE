@@ -10,16 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Loader2, X, Wallet, Banknote, Landmark, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { addPayment, getCaseFinance } from '@/services/finance/api';
+import { formatMAD } from '@/utils/formatMAD';
+import { addPayment, getCaseFinance, patchInvoiceStatus } from '@/services/finance/api';
 import { normalizeCaseFinancePayload } from '@/utils/normalizeCaseFinance';
 import { useToast } from '@/hooks/use-toast';
 import { isAxiosError } from 'axios';
@@ -34,16 +28,18 @@ type Props = {
   onSuccess?: () => void;
 };
 
-const PAYABLE = new Set(['SENT', 'PARTIALLY_PAID', 'OVERDUE']);
+const LINKABLE = new Set(['DRAFT', 'SENT', 'PARTIALLY_PAID', 'OVERDUE']);
+
+function linkableInvoices(invoices: API.FinanceCaseInvoice[]) {
+  return invoices.filter((i) => LINKABLE.has(i.status));
+}
 
 export const AddPaymentModal: React.FC<Props> = ({ open, onOpenChange, caseId, invoices, onSuccess }) => {
-  const { t, tf } = useAppTranslation();
+  const { t, tf, lang, enumLabel } = useAppTranslation();
   const m = t.finance.modals.addPayment;
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
-  const [invoiceRows, setInvoiceRows] = useState<API.FinanceCaseInvoice[]>(
-    () => invoices.filter((i) => PAYABLE.has(i.status))
-  );
+  const [invoiceRows, setInvoiceRows] = useState<API.FinanceCaseInvoice[]>(() => linkableInvoices(invoices));
   const [invoicesLoading, setInvoicesLoading] = useState(false);
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<API.FinancePaymentMethod>('VIREMENT_BANCAIRE');
@@ -52,13 +48,16 @@ export const AddPaymentModal: React.FC<Props> = ({ open, onOpenChange, caseId, i
   const [invoiceId, setInvoiceId] = useState<string>('');
   const [notes, setNotes] = useState('');
 
-  const invoiceRowLabel = (inv: API.FinanceCaseInvoice & { invoice_number?: string; reference?: string }) => {
-    const n = inv.number ?? inv.invoice_number ?? inv.reference;
-    return n ? String(n) : tf(m.invoiceFallback, { id: inv.id });
+  const invoiceRowLabel = (inv: API.FinanceCaseInvoice) => {
+    const n = inv.number || inv.invoice_number || tf(m.invoiceFallback, { id: inv.id });
+    const status = enumLabel('invoiceStatus', inv.status) || inv.status;
+    return `${n} · ${status} · ${formatMAD(inv.amount_ttc, lang)}`;
   };
 
+  const selectedInvoice = invoiceRows.find((inv) => String(inv.id) === invoiceId);
+
   useEffect(() => {
-    setInvoiceRows(invoices.filter((i) => PAYABLE.has(i.status)));
+    setInvoiceRows(linkableInvoices(invoices));
   }, [invoices]);
 
   useEffect(() => {
@@ -69,7 +68,7 @@ export const AddPaymentModal: React.FC<Props> = ({ open, onOpenChange, caseId, i
       .then((res) => {
         if (cancelled) return;
         const normalized = normalizeCaseFinancePayload(res.data);
-        setInvoiceRows((normalized.invoices ?? []).filter((i) => PAYABLE.has(i.status)));
+        setInvoiceRows(linkableInvoices(normalized.invoices ?? []));
       })
       .catch(() => {
         /* keep invoiceRows from parent sync */
@@ -97,6 +96,9 @@ export const AddPaymentModal: React.FC<Props> = ({ open, onOpenChange, caseId, i
     }
     setLoading(true);
     try {
+      if (selectedInvoice?.status === 'DRAFT') {
+        await patchInvoiceStatus(selectedInvoice.id, { status: 'SENT' });
+      }
       await addPayment(caseId, {
         amount: amt,
         method,
@@ -248,28 +250,30 @@ export const AddPaymentModal: React.FC<Props> = ({ open, onOpenChange, caseId, i
             </p>
             <div className="mt-2 h-px w-full bg-slate-200 dark:bg-zinc-800" />
           </div>
-          <Select modal={false} value={invoiceId || undefined} onValueChange={setInvoiceId}>
-            <SelectTrigger className="mb-4 h-10" disabled={invoicesLoading}>
-              <SelectValue placeholder={invoicesLoading ? m.loadingInvoices : t.common.optional} />
-            </SelectTrigger>
-            <SelectContent position="popper" sideOffset={4} className="z-[300]">
-              {invoicesLoading ? (
-                <SelectItem value="__loading" disabled className="opacity-70">
-                  {m.loadingInvoices}
-                </SelectItem>
-              ) : invoiceRows.length === 0 ? (
-                <SelectItem value="__empty" disabled className="opacity-70">
-                  {m.noInvoices}
-                </SelectItem>
-              ) : (
-                invoiceRows.map((inv) => (
-                  <SelectItem key={inv.id} value={String(inv.id)}>
-                    {invoiceRowLabel(inv as API.FinanceCaseInvoice & { invoice_number?: string; reference?: string })}
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
+          <select
+            className="mb-1 h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-white"
+            value={invoiceId}
+            disabled={invoicesLoading || loading}
+            onChange={(e) => setInvoiceId(e.target.value)}
+          >
+            <option value="">
+              {invoicesLoading
+                ? m.loadingInvoices
+                : invoiceRows.length === 0
+                  ? m.noInvoices
+                  : t.common.optional}
+            </option>
+            {invoiceRows.map((inv) => (
+              <option key={inv.id} value={String(inv.id)}>
+                {invoiceRowLabel(inv)}
+              </option>
+            ))}
+          </select>
+          {selectedInvoice?.status === 'DRAFT' ? (
+            <p className="mb-4 text-[12px] leading-snug text-slate-500">{m.draftWillBeSent}</p>
+          ) : (
+            <div className="mb-4" />
+          )}
 
           <div className="mb-4">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-zinc-400">

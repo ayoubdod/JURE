@@ -1041,6 +1041,8 @@ export interface AppMessages {
       photoOptional: string;
       accessLevel: string;
       roleHint: string;
+      ownRoleHint: string;
+      updateFailed: string;
       advancedPermissions: string;
       showPermissions: string;
       hidePermissions: string;
@@ -2733,6 +2735,8 @@ export interface AppMessages {
       allTypes: string;
       individual: string;
       company: string;
+      ngo: string;
+      administration: string;
       cases: string;
       allCases: string;
       withCases: string;
@@ -2744,6 +2748,7 @@ export interface AppMessages {
       name: string;
       client: string;
       company: string;
+      type: string;
       contact: string;
       email: string;
       phone: string;
@@ -2752,6 +2757,8 @@ export interface AppMessages {
     };
     typeIndividual: string;
     typeCompany: string;
+    typeNgo: string;
+    typeAdministration: string;
     status: {
       active: string;
       inactive: string;
@@ -4561,6 +4568,8 @@ export interface AppMessages {
     };
     downloadPdf: string;
     previewPdf: string;
+    sendToClient: string;
+    resendToClient: string;
     toasts: {
       deleteConfirm: string;
       deleted: string;
@@ -4568,6 +4577,9 @@ export interface AppMessages {
       errorTitle: string;
       pdfDownloadFailed: string;
       pdfPreviewFailed: string;
+      invoiceSent: string;
+      invoiceSentEmailFailed: string;
+      invoiceSendFailed: string;
       accessDenied: string;
       invoiceNotFound: string;
       deleteFeeConfirm: string;
@@ -4627,6 +4639,7 @@ export interface AppMessages {
       noTaxAdvance: string;
       billable: string;
       nonBillable: string;
+      expenseOnInvoice: string;
       planned: string;
       paidPct: string;
       lawyer: string;
@@ -4668,6 +4681,7 @@ export interface AppMessages {
         refCheque: string;
         loadingInvoices: string;
         noInvoices: string;
+        draftWillBeSent: string;
         invalidAmount: string;
         success: string;
         saveFailed: string;
@@ -4707,6 +4721,9 @@ export interface AppMessages {
         liabilityNote: string;
         requiredFields: string;
         feeAndAmountRequired: string;
+        includedExpenses: string;
+        expensesAddedHint: string;
+        invoiceHtTotal: string;
         success: string;
         saveFailed: string;
         generate: string;
