@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Copy,
   Download,
@@ -9,9 +9,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
-  PanelLeftClose,
-  PanelLeftOpen,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -39,12 +36,12 @@ import { JuriaAttachResourceDialog } from '@/components/juria/JuriaAttachResourc
 import { JuriaSourcePreview } from '@/components/juria/JuriaSourcePreview';
 import { apiJuriaCreateArtifact } from '@/services/juria/api';
 import { JuriaTextPromptDialog } from '@/components/juria/JuriaTextPromptDialog';
-import { RailIconButton } from '@/components/juria/JuriaProjectSidebar';
 import { useAppTranslation, formatDate, formatTime } from '@/i18n';
+import { actorRole, canSendChat, cleanDisplayTitle, firstStrongDir } from '@/components/juria/workspace/juriaLayout';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 export function JuriaChat({ project }: { project: JuriaProject }) {
-  const { t, dir } = useAppTranslation();
+  const { t } = useAppTranslation();
   const w = t.juria.workspace;
   const chat = w.chat;
   const actions = t.juria.workspace.actions;
@@ -77,16 +74,14 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
   const [threadQuery, setThreadQuery] = useState('');
   const [attachKind, setAttachKind] = useState<'case' | 'library' | null>(null);
   const [previewHit, setPreviewHit] = useState<JuriaSourceHit | null>(null);
-  const [threadsOpen, setThreadsOpen] = useState(() => {
-    try {
-      return localStorage.getItem('jure.juria.threadsNav') !== '0';
-    } catch {
-      return true;
-    }
-  });
   const [renameThread, setRenameThread] = useState<{ id: string; title: string } | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const lastSendRef = useRef<{ text: string; file: File | null } | null>(null);
+  const viewerId = useUserStore((s) => s.user?.id);
+  const canSend = canSendChat(actorRole(project, viewerId));
 
   const thread = threads.find((t) => t.id === activeThreadId);
   const draftConversationId = thread?.conversation_id || conversations.find((c) => c.threadId === activeThreadId)?.id;
@@ -101,16 +96,11 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
   }, [threads, threadQuery]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length, processing, processingDraft]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('jure.juria.threadsNav', threadsOpen ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
-  }, [threadsOpen]);
+    if (awayFromLatest) return;
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages.length, processing, processingDraft, awayFromLatest]);
 
   const handleSend = async () => {
     if (!activeThreadId) return;
@@ -121,6 +111,8 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
     setDraft('');
     const file = attach;
     setAttach(null);
+    lastSendRef.current = { text, file };
+    setSendError(null);
     try {
       await send(activeThreadId, text || (file ? `📎 ${file.name}` : ''), file ?? undefined, {
         signal: abortRef.current.signal,
@@ -128,131 +120,117 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
         mode,
       });
     } catch (e) {
+      if (isCanceled(e)) return;
       const msg = getJuriaErrorMessage(e);
+      setSendError(msg || chat.sendFailed);
       if (msg) toast({ title: chat.sendFailed, description: msg, variant: 'destructive' });
     }
   };
 
+  const retrySend = () => {
+    const last = lastSendRef.current;
+    if (!last) return;
+    setDraft(last.text);
+    setAttach(last.file);
+    setSendError(null);
+  };
+
   const isDirectChat = Boolean(project.is_simple);
+  const shell = w.shell;
+  const promptLang = language === 'en' || language === 'ar' || language === 'darija' ? language : 'fr';
+  const prompts = shell.prompts[promptLang][mode] ?? shell.prompts.fr[mode];
+  const threadTitle = cleanDisplayTitle(thread?.title) || chat.untitledThread;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1">
-      {!isDirectChat && threadsOpen ? (
-      <div className="hidden w-[220px] shrink-0 flex-col border-e border-slate-100 bg-white/50 md:flex dark:border-slate-800 dark:bg-slate-950/40">
-        <div className="flex items-center justify-between px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{chat.threads}</p>
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-[#64499D] dark:hover:bg-slate-800"
-              onClick={() => void createThread(project.id, undefined, mode)}
-              aria-label={chat.newThread}
-              title={chat.newThread}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-[#64499D] dark:hover:bg-slate-800"
-              onClick={() => setThreadsOpen(false)}
-              aria-label={w.collapseThreads}
-              title={w.collapseThreads}
-            >
-              <PanelLeftClose className="h-3.5 w-3.5 rtl:rotate-180" />
-            </button>
-          </div>
-        </div>
-        <div className="px-2 pb-2">
-          <div className="relative">
-            <Search className="absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              value={threadQuery}
-              onChange={(e) => setThreadQuery(e.target.value)}
-              placeholder={chat.searchThreads}
-              className="h-8 w-full rounded-md border border-slate-200 bg-white ps-7 pe-2 text-[11px] text-slate-800 outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            />
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
-          {visibleThreads.map((t) => (
-            <div
-              key={t.id}
-              className={cn(
-                'group mb-0.5 flex items-start rounded-lg',
-                t.id === activeThreadId ? 'bg-[#64499D]/10 text-[#4D3680] dark:bg-[#64499D]/20 dark:text-[#C4B5FD]' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/70'
-              )}
-            >
-              <button type="button" onClick={() => setActiveThread(t.id)} className="min-w-0 flex-1 px-2.5 py-2 text-start text-[12px]">
-                <span className="flex items-center gap-1.5">
-                  <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                  <span className="line-clamp-1 font-medium">{t.title || chat.untitledThread}</span>
-                </span>
-                {t.last_message_preview && (
-                  <span className="mt-0.5 line-clamp-1 text-[10px] text-slate-400">{t.last_message_preview}</span>
-                )}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {!isDirectChat ? (
+        <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                dir="auto"
+                className="inline-flex min-w-0 max-w-[70%] items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[13px] font-medium hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D] dark:hover:bg-slate-800"
+              >
+                <MessageSquare className="h-4 w-4 shrink-0 text-[#64499D]" />
+                <span className="truncate">{threadTitle}</span>
               </button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button type="button" className="me-1 mt-1 rounded p-1 text-slate-400 opacity-0 hover:bg-white group-hover:opacity-100 dark:hover:bg-slate-800">
-                    <MoreHorizontal className="h-3.5 w-3.5" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-36">
-                  <DropdownMenuItem onClick={() => setRenameThread({ id: t.id, title: t.title || '' })}>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-72">
+              <div className="px-2 py-1.5">
+                <input
+                  value={threadQuery}
+                  onChange={(e) => setThreadQuery(e.target.value)}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  placeholder={chat.searchThreads}
+                  className="h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-[12px] dark:border-slate-700 dark:bg-slate-900"
+                />
+              </div>
+              <DropdownMenuItem onClick={() => void createThread(project.id, undefined, mode)}>
+                <Plus className="me-2 h-3.5 w-3.5" />
+                {chat.newThread}
+              </DropdownMenuItem>
+              {visibleThreads.map((item) => (
+                <DropdownMenuItem key={item.id} onClick={() => setActiveThread(item.id)}>
+                  <span dir="auto" className="line-clamp-1">{cleanDisplayTitle(item.title) || chat.untitledThread}</span>
+                </DropdownMenuItem>
+              ))}
+              {thread ? (
+                <>
+                  <DropdownMenuItem onClick={() => setRenameThread({ id: thread.id, title: thread.title || '' })}>
                     {actions.rename}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void updateThread(t.id, { is_archived: true })}>
+                  <DropdownMenuItem onClick={() => void updateThread(thread.id, { is_archived: true })}>
                     {actions.archive}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     className="text-red-600"
                     onClick={() => {
-                      if (window.confirm(chat.deleteThreadConfirm)) void deleteThread(t.id);
+                      if (window.confirm(chat.deleteThreadConfirm)) void deleteThread(thread.id);
                     }}
                   >
                     {actions.delete}
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          ))}
-        </div>
-        </div>
-      ) : !isDirectChat ? (
-        <div className="hidden w-12 shrink-0 flex-col items-center border-e border-slate-100 bg-white/50 py-2 dark:border-slate-800 dark:bg-slate-950/40 md:flex">
-          <RailIconButton label={w.expandThreads} onClick={() => setThreadsOpen(true)}>
-            <PanelLeftOpen className="h-4 w-4 rtl:rotate-180" />
-          </RailIconButton>
-          <RailIconButton label={chat.newThread} onClick={() => void createThread(project.id, undefined, mode)}>
-            <Plus className="h-4 w-4" />
-          </RailIconButton>
-          <div className="my-2 h-px w-6 bg-slate-200 dark:bg-slate-800" />
-          <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto px-1.5">
-            {threads.map((t) => (
-              <RailIconButton
-                key={t.id}
-                label={t.title || chat.untitledThread}
-                active={t.id === activeThreadId}
-                onClick={() => setActiveThread(t.id)}
-              >
-                <MessageSquare className="h-4 w-4" />
-              </RailIconButton>
-            ))}
-          </div>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ) : null}
-
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6">
-          <div
-            dir={dir === 'rtl' || language === 'ar' ? 'rtl' : 'ltr'}
-            className="mx-auto flex max-w-3xl flex-col gap-4"
-          >
+        <div
+          ref={scrollerRef}
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          onScroll={() => {
+            const el = scrollerRef.current;
+            if (!el) return;
+            const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+            setAwayFromLatest(distance > 80);
+          }}
+          className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6"
+        >
+          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
+            <p className="text-center text-[12px] text-slate-500">{shell.disclaimer}</p>
             {messages.length === 0 && !processing && (
-              <div className="py-16 text-center">
+              <div className="py-10 text-center">
                 <img src="/images/juria-icon.png" alt="" className="mx-auto mb-3 h-12 w-12 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700" />
                 <p className="text-sm font-medium text-slate-800 dark:text-white">{chat.emptyTitle}</p>
-                <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">{chat.emptyHint}</p>
+                <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">{chat.emptyHint}</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {prompts.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      dir="auto"
+                      className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-700 hover:border-[#64499D]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      onClick={() => setDraft(prompt)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {messages.map((m) => (
@@ -342,18 +320,29 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
             ))}
             {(processing === activeThreadId ||
               (processingDraft && processingDraft === draftConversationId)) && (
-              <div className="flex gap-2">
+              <div className="flex gap-2" aria-busy="true">
                 <img src="/images/juria-icon.png" alt="" className="h-8 w-8 rounded-full ring-1 ring-slate-200 dark:ring-slate-700" />
-                <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
-                  <div className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#64499D]" />
-                    <span className="text-[13px] text-slate-500">{chat.thinking}</span>
-                  </div>
+                <div className="space-y-2 py-1">
+                  <div className="h-3 w-40 motion-safe:animate-pulse rounded bg-slate-200 dark:bg-slate-700" />
+                  <div className="h-3 w-64 motion-safe:animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
+                  <span className="text-[13px] text-slate-500">{chat.thinking}</span>
                 </div>
               </div>
             )}
-            <div ref={bottomRef} />
           </div>
+          {awayFromLatest ? (
+            <button
+              type="button"
+              className="sticky bottom-3 mx-auto block rounded-full border border-slate-200 bg-white px-3 py-1 text-[12px] font-medium text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              onClick={() => {
+                setAwayFromLatest(false);
+                const el = scrollerRef.current;
+                if (el) el.scrollTop = el.scrollHeight;
+              }}
+            >
+              {shell.jumpLatest}
+            </button>
+          ) : null}
         </div>
 
         {mode === 'DOCUMENT_DRAFTING' && draftConversationId && (
@@ -366,6 +355,15 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
           </div>
         )}
 
+        {sendError ? (
+          <div className="flex items-center justify-between gap-3 border-t border-red-100 bg-red-50 px-4 py-2 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+            <span>{sendError}</span>
+            <button type="button" className="font-medium underline" onClick={retrySend}>
+              {shell.retrySend}
+            </button>
+          </div>
+        ) : null}
+        {!canSend ? <p className="px-4 pt-2 text-[12px] text-slate-500">{shell.viewerCannotSend}</p> : null}
         <div className="shrink-0 border-t border-slate-200 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95">
           <JuriaComposer
             mode={mode}
@@ -373,7 +371,12 @@ export function JuriaChat({ project }: { project: JuriaProject }) {
             value={draft}
             onChange={setDraft}
             onSend={() => void handleSend()}
-            disabled={processing === activeThreadId}
+            disabled={processing === activeThreadId || !canSend}
+            busy={processing === activeThreadId || processingDraft === draftConversationId}
+            onStop={() => abortRef.current?.abort()}
+            mentions={(project.sources || [])
+              .map((source) => ({ id: source.id, title: source.title || source.kind }))
+              .filter((source) => source.title)}
             linkedCase={
               project.linked_case_id
                 ? { reference: project.linked_case_reference ?? undefined, title: project.linked_case_title ?? undefined }
@@ -484,18 +487,18 @@ function MessageBubble({
   const first = author?.first_name || (isUser ? currentUser?.first_name : '');
   const last = author?.last_name || (isUser ? currentUser?.last_name : '');
   const image = author?.image || (isUser ? currentUser?.image : undefined);
+  const blockDir = firstStrongDir(m.content || '');
 
   return (
-    <div className={cn('flex gap-2', isUser ? 'justify-end' : 'justify-start')}>
+    <div className="flex gap-2" dir={blockDir}>
       {!isUser && (
         <img src="/images/juria-icon.png" alt="Juria" className="mt-0.5 h-8 w-8 shrink-0 rounded-full ring-1 ring-slate-200 dark:ring-slate-700" />
       )}
-      <div className={cn('max-w-[92%] min-w-0 sm:max-w-[85%]', isUser && 'order-first')}>
-        {isUser && (
-          <p className="mb-1 text-end text-[11px] text-slate-400">
-            {first} {last}
-          </p>
-        )}
+      <div className={cn('min-w-0', isUser ? 'max-w-[92%]' : 'w-full')}>
+        <p className="mb-1 text-[12px] text-slate-500">
+          {isUser ? `${first} ${last}`.trim() : 'Juria'}
+          <span className="ms-2">{formatTime(m.createdAt, lang, { hourCycle: 'h23' })}</span>
+        </p>
         {editing ? (
           <div className="rounded-2xl border border-[#64499D]/30 bg-white p-3 dark:bg-slate-900">
             <textarea
@@ -515,14 +518,14 @@ function MessageBubble({
           </div>
         ) : isUser ? (
           <div className="group relative">
-            <div className="rounded-2xl rounded-se-sm bg-[#64499D]/10 px-4 py-3 text-sm text-slate-900 dark:bg-[#64499D]/20 dark:text-slate-100">
-              <p className="whitespace-pre-wrap">{m.content}</p>
+            <div dir={blockDir} className="rounded-2xl bg-[#64499D]/10 px-4 py-3 text-[15px] leading-[1.7] text-slate-900 dark:bg-[#64499D]/20 dark:text-slate-100">
+              <p dir="auto" className="whitespace-pre-wrap"><bdi>{m.content}</bdi></p>
             </div>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="absolute -start-8 top-1 rounded-md p-1 text-slate-400 opacity-0 hover:bg-slate-100 group-hover:opacity-100 dark:hover:bg-slate-800"
+                  className="absolute -start-8 top-1 rounded-md p-1 text-slate-400 opacity-100 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-slate-800"
                 >
                   <MoreHorizontal className="h-4 w-4" />
                 </button>
@@ -560,7 +563,6 @@ function MessageBubble({
             onDownloadDoc={onDownloadDoc}
           />
         )}
-        <p className={cn('mt-1 text-[10px] text-slate-400', isUser && 'text-end')}>{formatTime(m.createdAt, lang)}</p>
       </div>
       {isUser && (
         <UserAvatar image={image} firstName={first} lastName={last} email={author?.email || currentUser?.email} size="sm" />
@@ -702,59 +704,120 @@ function AssistantBody({
   }
 
   return (
-    <div className="rounded-2xl rounded-ss-sm border border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
+    <div className="group px-1 py-1">
       {advisory ? (
         <p className="mb-3 text-[12px] font-medium leading-relaxed text-[#FF7F50] dark:text-[#FF8A65]">{advisory}</p>
       ) : null}
       {analysis ? (
         <JuriaContractIntelligence analysis={analysis} onClausePrompt={onClausePrompt} />
       ) : (
-        <JuriaMarkdown content={body || ''} />
+        <LongAnswer text={body || ''} />
       )}
       {sources.length > 0 && <JuriaSourcePanel sources={sources} onOpen={onOpenSource} />}
-      <div className="mt-2 flex flex-wrap gap-1">
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-100"
+      <div className="mt-2 flex flex-wrap gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+        <ToolButton
+          label={copied ? actions.copied : actions.copy}
           onClick={() => {
             void navigator.clipboard.writeText(displayContent || '');
             setCopied(true);
             window.setTimeout(() => setCopied(false), 1200);
           }}
         >
-          <Copy className="h-3 w-3" />
-          {copied ? actions.copied : actions.copy}
-        </button>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-100"
-          onClick={onRegenerate}
-        >
-          <RefreshCw className="h-3 w-3" />
-          {actions.regenerate}
-        </button>
+          <Copy className="h-3.5 w-3.5" />
+        </ToolButton>
+        <ToolButton label={actions.regenerate} onClick={onRegenerate}>
+          <RefreshCw className="h-3.5 w-3.5" />
+        </ToolButton>
         {canReveal ? (
-          <button
-            type="button"
-            disabled={revealing}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-[#64499D] hover:bg-[#64499D]/10 disabled:opacity-50"
-            onClick={() => void handleReveal()}
+          <ToolButton label={revealing ? '…' : settings.revealIdentifiers} disabled={revealing} onClick={() => void handleReveal()}>
+            <Eye className="h-3.5 w-3.5" />
+          </ToolButton>
+        ) : null}
+        {revealed ? (
+          <ToolButton
+            label={t.juria.workspace.shell.hideIdentifiers}
+            onClick={() => {
+              setDisplayContent(m.content || '');
+              setRevealed(false);
+            }}
           >
-            <Eye className="h-3 w-3" />
-            {revealing ? '…' : settings.revealIdentifiers}
-          </button>
+            <Eye className="h-3.5 w-3.5" />
+          </ToolButton>
         ) : null}
         {canOpenArtifacts ? (
-          <button
-            type="button"
-            disabled={revealing}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-100 disabled:opacity-50"
-            onClick={() => void handleCreateArtifact()}
-          >
-            {chat.createArtifact}
-          </button>
+          <ToolButton label={chat.createArtifact} disabled={revealing} onClick={() => void handleCreateArtifact()}>
+            <FileText className="h-3.5 w-3.5" />
+          </ToolButton>
+        ) : null}
+        {m.versions && m.versions.length > 0 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">
+                {t.juria.workspace.shell.versions}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="max-h-64 w-72 overflow-y-auto">
+              {m.versions.map((version) => (
+                <DropdownMenuItem key={version.id} onClick={() => setDisplayContent(version.content)}>
+                  <span className="line-clamp-2" dir="auto">v{version.version_number} · {cleanDisplayTitle(version.content, 80)}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         ) : null}
       </div>
     </div>
   );
+}
+
+function LongAnswer({ text }: { text: string }) {
+  const { t } = useAppTranslation();
+  const [open, setOpen] = useState(text.length < 1600);
+  const shown = open || text.length < 1600 ? text : `${text.slice(0, 1600).trim()}…`;
+  return (
+    <div>
+      <JuriaMarkdown content={shown} />
+      {text.length >= 1600 ? (
+        <button
+          type="button"
+          className="mt-1 text-[13px] font-medium text-[#64499D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D]"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? t.juria.workspace.shell.showLess : t.juria.workspace.shell.showMore}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function ToolButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      onClick={onClick}
+      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[12px] font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+    >
+      {children}
+      {label}
+    </button>
+  );
+}
+
+function isCanceled(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false;
+  const name = (e as { name?: string }).name;
+  const code = (e as { code?: string }).code;
+  return name === 'CanceledError' || name === 'AbortError' || code === 'ERR_CANCELED';
 }

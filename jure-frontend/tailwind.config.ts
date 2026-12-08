@@ -28,6 +28,8 @@ export default {
 		},
 		/* Compact SaaS type scale (~12–15% denser than Tailwind defaults) */
 		fontSize: {
+			/* Smallest readable size for dashboard captions (12px). */
+			caption: ['0.75rem', { lineHeight: '1rem' }],
 			xs: ['0.6875rem', { lineHeight: '0.9375rem' }],
 			sm: ['0.8125rem', { lineHeight: '1.125rem' }],
 			base: ['0.875rem', { lineHeight: '1.25rem' }],
@@ -115,6 +117,7 @@ export default {
 				}
 			},
 			borderRadius: {
+				card: 'var(--dash-radius)',
 				lg: 'var(--radius)',
 				md: 'calc(var(--radius) - 2px)',
 				sm: 'calc(var(--radius) - 4px)'

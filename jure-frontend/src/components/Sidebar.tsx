@@ -81,7 +81,10 @@ type NavItem = {
   path?: string;
   badge?: number | string | null;
   children?: NavChild[];
+  group?: NavGroup;
 };
+
+type NavGroup = 'work' | 'knowledge' | 'admin';
 
 const mobileSecondaryActionClass =
   'flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted-foreground dark:text-white transition-colors hover:bg-muted/70 hover:text-foreground dark:hover:text-white';
@@ -134,28 +137,47 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
   const menuItems = useMemo<NavItem[]>(() => {
     return [
       { id: 'dashboard', icon: Grid3X3, label: t.sidebar.dashboard, path: '/dashboard', badge: null },
-      { id: 'team', icon: Users, label: t.sidebar.team, path: '/dashboard/team', badge: null },
-      { id: 'clients', icon: UserCheck, label: t.sidebar.clients, path: '/dashboard/clients', badge: null },
-      {
-        id: 'consultations',
-        icon: MessagesSquare,
-        label: t.sidebar.consultation,
-        path: '/dashboard/cases/consultations',
-        badge: null,
-      },
       {
         id: 'cases',
         icon: Briefcase,
         label: t.sidebar.cases,
         path: '/dashboard/cases',
         badge: null,
+        group: 'work',
         children: [
           { id: 'cases-litigation', label: t.sidebar.litigation, path: '/dashboard/cases/litigation' },
           { id: 'cases-administrative', label: t.sidebar.administrative, path: '/dashboard/cases/administrative' },
         ],
       },
-      { id: 'library', icon: BookOpen, label: t.sidebar.library, path: '/dashboard/library', badge: null },
-      { id: 'notes', icon: StickyNote, label: t.sidebar.notes, path: '/dashboard/notes', badge: null },
+      {
+        id: 'consultations',
+        icon: MessagesSquare,
+        label: t.sidebar.consultation,
+        path: '/dashboard/cases/consultations',
+        badge: null,
+        group: 'work',
+      },
+      { id: 'clients', icon: UserCheck, label: t.sidebar.clients, path: '/dashboard/clients', badge: null, group: 'work' },
+      { id: 'tasks', icon: CheckSquare, label: t.sidebar.tasks, path: '/dashboard/tasks', badge: null, group: 'work' },
+      { id: 'calendar', icon: Calendar, label: t.sidebar.calendar, path: '/dashboard/calendar', badge: null, group: 'work' },
+      {
+        id: 'appointment',
+        icon: CalendarClock,
+        label: t.sidebar.appointment,
+        path: '/dashboard/appointments',
+        badge: null,
+        group: 'work',
+      },
+      {
+        id: 'chat',
+        icon: MessageSquare,
+        label: t.sidebar.chat,
+        path: '/dashboard/conversations',
+        badge: unreadMessagesCount > 0 ? unreadMessagesCount : null,
+        group: 'work',
+      },
+      { id: 'library', icon: BookOpen, label: t.sidebar.library, path: '/dashboard/library', badge: null, group: 'knowledge' },
+      { id: 'notes', icon: StickyNote, label: t.sidebar.notes, path: '/dashboard/notes', badge: null, group: 'knowledge' },
       ...(JURIA_ENABLED
         ? [
             {
@@ -164,25 +186,11 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
               label: t.sidebar.legalAi,
               path: '/dashboard/juria',
               badge: null,
+              group: 'knowledge',
             } satisfies NavItem,
           ]
         : []),
-      { id: 'calendar', icon: Calendar, label: t.sidebar.calendar, path: '/dashboard/calendar', badge: null },
-      { id: 'tasks', icon: CheckSquare, label: t.sidebar.tasks, path: '/dashboard/tasks', badge: null },
-      {
-        id: 'appointment',
-        icon: CalendarClock,
-        label: t.sidebar.appointment,
-        path: '/dashboard/appointments',
-        badge: null,
-      },
-      {
-        id: 'chat',
-        icon: MessageSquare,
-        label: t.sidebar.chat,
-        path: '/dashboard/conversations',
-        badge: unreadMessagesCount > 0 ? unreadMessagesCount : null,
-      },
+      { id: 'team', icon: Users, label: t.sidebar.team, path: '/dashboard/team', badge: null, group: 'admin' },
     ];
   }, [t, unreadMessagesCount]);
 
@@ -330,6 +338,30 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
   const mobilePill = useSlidePill(activePillId, mobileNavOpen);
 
   const navShortcut = (path?: string) => (path ? NAV_SHORTCUT_BY_PATH[path] : undefined);
+
+  const groupLabels: Record<NavGroup, string> = {
+    work: t.sidebar.groupWork,
+    knowledge: t.sidebar.groupKnowledge,
+    admin: t.sidebar.groupAdmin,
+  };
+
+  const renderGrouped = (render: (item: NavItem) => React.ReactNode, showLabels: boolean) =>
+    menuItems.flatMap((item, idx) => {
+      const prevGroup = idx > 0 ? menuItems[idx - 1].group : undefined;
+      if (!item.group || item.group === prevGroup) return [render(item)];
+      const heading = showLabels ? (
+        <div
+          key={`group-${item.group}`}
+          role="presentation"
+          className="mt-2.5 truncate px-2.5 pb-0.5 text-caption font-semibold uppercase tracking-wide text-muted-foreground rtl:normal-case rtl:tracking-normal"
+        >
+          {groupLabels[item.group]}
+        </div>
+      ) : (
+        <div key={`group-${item.group}`} role="separator" aria-label={groupLabels[item.group]} className="mx-2 my-1.5 h-px bg-border" />
+      );
+      return [heading, render(item)];
+    });
 
   const renderBadge = (badge: number | string, className?: string) => (
     <span
@@ -825,7 +857,7 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
                 aria-hidden
                 className="pointer-events-none absolute inset-0 z-0 bg-jure-600 opacity-0 dark:bg-jure-500"
               />
-              {menuItems.map((item) => renderMobileNavButton(item))}
+              {renderGrouped(renderMobileNavButton, true)}
             </div>
           </nav>
 
@@ -838,12 +870,15 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
               }}
               aria-current={subscriptionActive ? 'page' : undefined}
               className={cn(
-                'mb-2 w-full rounded-lg bg-gradient-to-r from-jure-50 to-jure-100 p-2 text-start dark:from-jure-900/20 dark:to-jure-800/20',
-                subscriptionActive && 'ring-1 ring-jure-600',
+                'mb-2 flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-start hover:bg-jure-50 dark:hover:bg-jure-600/10',
+                subscriptionActive && 'bg-jure-50 ring-1 ring-jure-600 dark:bg-jure-900/40',
               )}
             >
-              <div className="mb-0.5 text-xs font-medium leading-snug text-foreground">{subscriptionNav.summary}</div>
-              <span className="text-xs font-medium text-jure-600 dark:text-jure-400">{subscriptionNav.action}</span>
+              <Sparkles size={16} className="shrink-0 text-jure-600 dark:text-jure-300" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-foreground">{subscriptionNav.action}</span>
+                <span className="block truncate text-caption text-muted-foreground">{subscriptionNav.summary}</span>
+              </span>
             </button>
             <div className="mb-1.5 flex h-9 items-center justify-center px-2">
               <LangSwitcher />
@@ -894,7 +929,7 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
                     aria-hidden
                     className="pointer-events-none absolute inset-0 z-0 bg-jure-600 opacity-0 dark:bg-jure-500"
                   />
-                  {menuItems.map((item) => renderDesktopNavItem(item))}
+                  {renderGrouped(renderDesktopNavItem, railExpanded)}
                 </div>
               </nav>
 
@@ -914,17 +949,14 @@ const Sidebar = ({ activeTab, setActiveTab, expanded, onExpandedChange }: Sideba
                     type="button"
                     onClick={() => navigate('/dashboard/subscription')}
                     aria-current={subscriptionActive ? 'page' : undefined}
+                    title={subscriptionNav.summary}
                     className={cn(
-                      'w-full rounded-lg bg-gradient-to-r from-jure-50 to-jure-100 p-2 text-start dark:from-jure-900/20 dark:to-jure-800/20',
-                      subscriptionActive && 'ring-1 ring-jure-600',
+                      'flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-start text-xs font-medium text-jure-700 hover:bg-jure-50 dark:text-jure-300 dark:hover:bg-jure-600/10',
+                      subscriptionActive && 'bg-jure-50 ring-1 ring-jure-600 dark:bg-jure-900/40',
                     )}
                   >
-                    <div className="mb-1 text-xs font-medium leading-snug text-foreground">
-                      {subscriptionNav.summary}
-                    </div>
-                    <span className="text-xs font-medium text-jure-600 hover:text-jure-700 dark:text-jure-400 dark:hover:text-jure-300">
-                      {subscriptionNav.action}
-                    </span>
+                    <Sparkles size={14} className="shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{subscriptionNav.action}</span>
                   </button>
                 ) : (
                   <Tooltip>

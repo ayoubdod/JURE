@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FileText, Library, Trash2, Upload } from 'lucide-react';
+import { FileText, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import useJuriaStore from '@/stores/juriaStore';
@@ -33,6 +33,7 @@ export function JuriaDocumentPanel({ projectId }: { projectId: string }) {
   const { toast } = useToast();
   const [q, setQ] = useState('');
   const [attach, setAttach] = useState<'case' | 'library' | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   const libraryLabel = (scope: LibraryScopeId) => {
     if (scope === 'LOCAL') return hub.tabLocal;
@@ -100,22 +101,38 @@ export function JuriaDocumentPanel({ projectId }: { projectId: string }) {
     return `${row.title} ${row.subtitle}`.toLowerCase().includes(needle);
   });
 
+  const uploadFile = (f: File) => {
+    void apiJuriaUploadFile(projectId, f)
+      .then(() => loadFiles(projectId))
+      .catch((e) => toast({ title: d.importFailed, description: getJuriaErrorMessage(e), variant: 'destructive' }));
+  };
+
   const upload = () => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.pdf,.docx,.doc';
     input.onchange = () => {
       const f = input.files?.[0];
-      if (!f) return;
-      void apiJuriaUploadFile(projectId, f)
-        .then(() => loadFiles(projectId))
-        .catch((e) => toast({ title: d.importFailed, description: getJuriaErrorMessage(e), variant: 'destructive' }));
+      if (f) uploadFile(f);
     };
     input.click();
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-6">
+    <div
+      className="min-h-0 flex-1 overflow-y-auto p-6"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        const f = e.dataTransfer.files?.[0];
+        if (f) uploadFile(f);
+      }}
+    >
       <div className="mx-auto max-w-3xl">
         <div className="mb-4 flex items-center justify-between gap-3">
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={d.searchPlaceholder} className="h-9 max-w-xs text-sm" />
@@ -135,37 +152,63 @@ export function JuriaDocumentPanel({ projectId }: { projectId: string }) {
             </Button>
           </div>
         </div>
+        <div className={`mb-3 rounded-xl border border-dashed px-4 py-6 text-center text-[13px] text-slate-500 ${dragOver ? 'border-[#64499D] bg-[#64499D]/5' : 'border-slate-200 dark:border-slate-700'}`}>
+          {d.import}
+        </div>
         {filtered.length === 0 ? (
           <div className="py-16 text-center">
             <FileText className="mx-auto mb-3 h-8 w-8 text-[#64499D]/40" />
             <p className="text-sm font-medium text-slate-800 dark:text-white">{d.empty}</p>
           </div>
         ) : (
-          <div className="space-y-2">
-            {filtered.map((row) => (
-              <div key={row.key} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950">
-                {row.icon === 'library' ? (
-                  <Library className="h-4 w-4 shrink-0 text-[#64499D]" />
-                ) : (
-                  <FileText className="h-4 w-4 shrink-0 text-[#64499D]" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{row.title}</p>
-                  {row.subtitle ? <p className="text-[11px] text-slate-400">{row.subtitle}</p> : null}
-                </div>
-                <button
-                  type="button"
-                  className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                  onClick={() => {
-                    void row.remove().catch((e) =>
-                      toast({ title: src.addFailed, description: getJuriaErrorMessage(e), variant: 'destructive' })
-                    );
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+            <table className="w-full min-w-[640px] border-collapse text-start text-[13px]">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500 dark:bg-slate-900">
+                <tr>
+                  <th className="px-3 py-2 font-medium">{d.searchPlaceholder}</th>
+                  <th className="px-3 py-2 font-medium">{d.fromCase}</th>
+                  <th className="px-3 py-2 font-medium">{d.ocrRequired}</th>
+                  <th className="px-3 py-2 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((row) => {
+                  const file = files.find((item) => row.key === `file-${item.id}`);
+                  const ocr = file?.ocr_status;
+                  const ocrClass =
+                    ocr === 'FAILED'
+                      ? 'bg-red-50 text-red-700'
+                      : ocr === 'COMPLETED' || ocr === 'NOT_NEEDED'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-amber-50 text-amber-800';
+                  return (
+                    <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
+                      <td className="px-3 py-2">
+                        <span dir="auto" className="line-clamp-1 font-medium">{row.title}</span>
+                      </td>
+                      <td className="px-3 py-2 text-slate-500">{file?.file_kind || row.subtitle}</td>
+                      <td className="px-3 py-2">
+                        {ocr ? <span className={`rounded-full px-2 py-0.5 text-[11px] ${ocrClass}`}>{ocr}</span> : row.subtitle}
+                      </td>
+                      <td className="px-3 py-2 text-end">
+                        <button
+                          type="button"
+                          aria-label={src.remove}
+                          className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D]"
+                          onClick={() => {
+                            void row.remove().catch((e) =>
+                              toast({ title: src.addFailed, description: getJuriaErrorMessage(e), variant: 'destructive' })
+                            );
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

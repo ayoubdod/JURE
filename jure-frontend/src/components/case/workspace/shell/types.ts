@@ -17,6 +17,7 @@ export type CaseWorkspaceLeaf =
   | 'finance'
   | 'juria'
   | 'activity'
+  | 'courtTracking'
   | 'administrative'
   | 'consultation';
 

@@ -37,6 +37,9 @@ export interface AppMessages {
     collapse: string;
     expand: string;
     toggleItem: string;
+    groupWork: string;
+    groupKnowledge: string;
+    groupAdmin: string;
   };
   header: {
     searchPlaceholder: string;
@@ -2105,6 +2108,78 @@ export interface AppMessages {
           missing: string;
           complete: string;
           uploadedOn: string;
+          courtTracking: {
+            connect: string;
+            connectHint: string;
+            caseNumber: string;
+            court: string;
+            jurisdiction: string;
+            city: string;
+            reference: string;
+            saveConnection: string;
+            provider: string;
+            status: string;
+            lastSuccess: string;
+            nextSync: string;
+            refresh: string;
+            manualTitle: string;
+            manualHint: string;
+            record: string;
+            source: string;
+            nextHearing: string;
+            judge: string;
+            eventType: string;
+            eventDescription: string;
+            eventDate: string;
+            hearingDate: string;
+            addEvent: string;
+            removeEvent: string;
+            timeline: string;
+            pending: string;
+            history: string;
+            accept: string;
+            reject: string;
+            noEvents: string;
+            noProposals: string;
+            noLogs: string;
+            never: string;
+            notScheduled: string;
+            manualRequiredNote: string;
+            successNote: string;
+            failedNote: string;
+            notConfiguredNote: string;
+            conflictHint: string;
+            compareOnly: string;
+            proposeUpdate: string;
+            sourceManual: string;
+            sourceExternal: string;
+            superseded: string;
+            verifiedAt: string;
+            loadError: string;
+            statuses: {
+              MANUAL_REQUIRED: string;
+              NOT_CONFIGURED: string;
+              DISABLED: string;
+              SUCCESS: string;
+              FAILED: string;
+            };
+            eventTypes: {
+              REGISTRATION: string;
+              HEARING: string;
+              POSTPONEMENT: string;
+              PROCEDURAL_ACTION: string;
+              DECISION: string;
+              JUDGMENT: string;
+              OTHER: string;
+            };
+            fields: {
+              nextHearingDate: string;
+              courtCaseNumber: string;
+              court: string;
+              judgeName: string;
+              filingDate: string;
+            };
+          };
           sections: {
             overview: string;
             caseDetails: string;
@@ -2119,6 +2194,7 @@ export interface AppMessages {
             finance: string;
             juria: string;
             activity: string;
+            courtTracking: string;
           };
         };
       };
@@ -3846,6 +3922,109 @@ export interface AppMessages {
       newNote: string;
       countZero: string;
     };
+    home: {
+      quickCreate: string;
+      customize: string;
+      customizeTitle: string;
+      density: string;
+      comfortable: string;
+      compact: string;
+      widgetsLabel: string;
+      resetLayout: string;
+      openAria: string;
+      widgetError: string;
+      attention: {
+        title: string;
+        subtitle: string;
+        allClear: string;
+        allClearHint: string;
+        viewAll: string;
+        showLess: string;
+        groups: {
+          overdue: string;
+          today: string;
+          week: string;
+        };
+        overdueBadge: string;
+        conflictKind: string;
+        countdown: {
+          today: string;
+          tomorrow: string;
+          inDays: string;
+          overdueOne: string;
+          overdueDays: string;
+        };
+        actions: {
+          openTask: string;
+          openAppointment: string;
+          openCase: string;
+          openCalendar: string;
+          review: string;
+        };
+      };
+      agenda: {
+        title: string;
+        subtitle: string;
+        today: string;
+        tomorrow: string;
+        week: string;
+        empty: string;
+        futureHint: string;
+        allDay: string;
+        kinds: {
+          appointment: string;
+          task: string;
+          deadline: string;
+        };
+      };
+      portfolio: {
+        activeOfTotal: string;
+        openFiltered: string;
+      };
+      recent: {
+        title: string;
+        subtitle: string;
+      };
+      finance: {
+        hideAmounts: string;
+        showAmounts: string;
+        collectedPct: string;
+      };
+      stale: {
+        title: string;
+        subtitle: string;
+        mattersTab: string;
+        clientsTab: string;
+        reviewAll: string;
+        idleBadge: string;
+        agingNote: string;
+        open: string;
+      };
+      countCard: {
+        expand: string;
+        collapse: string;
+        allGood: string;
+      };
+      assistant: {
+        fab: string;
+        collapse: string;
+        panelTitle: string;
+        panelSubtitle: string;
+        dailyBriefing: string;
+        details: string;
+        hideDetails: string;
+        disclaimer: string;
+        suggestionsLabel: string;
+        suggestion1: string;
+        suggestion2: string;
+        suggestion3: string;
+        namesHidden: string;
+        sourceKind: string;
+      };
+      tools: {
+        subtitle: string;
+      };
+    };
   };
   notes: {
     brandTitle: string;
@@ -3991,6 +4170,7 @@ export interface AppMessages {
       CASE_DEADLINE_TODAY: { title: string; message: string };
       CASE_HEARING_3DAYS: { title: string; message: string };
       CASE_HEARING_TODAY: { title: string; message: string };
+      COURT_TRACKING_CHANGE: { title: string; message: string };
       APPOINTMENT_CREATED: { title: string; message: string };
       APPOINTMENT_UPDATED: { title: string; message: string };
       APPOINTMENT_REMINDER_3DAYS: { title: string; message: string };
@@ -4988,6 +5168,43 @@ export interface AppMessages {
       expandSidebar: string;
       collapseThreads: string;
       expandThreads: string;
+      shell: {
+        pinned: string;
+        today: string;
+        last7: string;
+        earlier: string;
+        duplicateLabel: string;
+        more: string;
+        contextSummary: string;
+        manageSources: string;
+        privacyShield: string;
+        disclaimer: string;
+        jumpLatest: string;
+        stop: string;
+        showMore: string;
+        showLess: string;
+        versions: string;
+        hideIdentifiers: string;
+        composerHint: string;
+        usageLabel: string;
+        permissionBlocked: string;
+        viewerCannotSend: string;
+        ocrPending: string;
+        ocrFailed: string;
+        relativeNow: string;
+        relativeMinutes: string;
+        relativeHours: string;
+        relativeDays: string;
+        retrySend: string;
+        openPanel: string;
+        closePanel: string;
+        prompts: {
+          fr: { CHAT: string[]; CONTRACT_ANALYSIS: string[]; LEGAL_RESEARCH: string[]; DOCUMENT_DRAFTING: string[] };
+          en: { CHAT: string[]; CONTRACT_ANALYSIS: string[]; LEGAL_RESEARCH: string[]; DOCUMENT_DRAFTING: string[] };
+          ar: { CHAT: string[]; CONTRACT_ANALYSIS: string[]; LEGAL_RESEARCH: string[]; DOCUMENT_DRAFTING: string[] };
+          darija: { CHAT: string[]; CONTRACT_ANALYSIS: string[]; LEGAL_RESEARCH: string[]; DOCUMENT_DRAFTING: string[] };
+        };
+      };
       tabs: {
         overview: string;
         chat: string;

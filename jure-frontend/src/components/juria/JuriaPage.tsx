@@ -24,6 +24,10 @@ import { useAppTranslation } from '@/i18n';
 import type { JuriaLang } from '@/types/juria';
 import { useToast } from '@/hooks/use-toast';
 import { getJuriaErrorMessage } from '@/utils/juriaErrors';
+import { isJuriaTab } from '@/components/juria/workspace/juriaLayout';
+import { PaneBoundary } from '@/components/juria/workspace/PaneBoundary';
+import { WorkspaceDrawer } from '@/components/juria/workspace/WorkspaceDrawer';
+import type { JuriaTab } from '@/types/juria';
 
 function resolveQuickChatLang(appLang: string): JuriaLang {
   try {
@@ -43,6 +47,13 @@ export default function JuriaPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [tabletOpen, setTabletOpen] = useState(true);
   const [quickBusy, setQuickBusy] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => {
+    try {
+      return localStorage.getItem('jure.juria.contextDrawer') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [projectsNavOpen, setProjectsNavOpen] = useState(() => {
     try {
       return localStorage.getItem('jure.juria.projectsNav') !== '0';
@@ -57,6 +68,17 @@ export default function JuriaPage() {
       /* ignore */
     }
   }, [projectsNavOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('jure.juria.contextDrawer', panelOpen ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [panelOpen]);
+
+  const initialTabRef = useRef(params.get('tab'));
+  const tabProjectRef = useRef<string | null>(null);
 
   /** Skip one URL→store sync after an intentional UI navigation (create / sidebar click). */
   const skipUrlReadRef = useRef(false);
@@ -74,6 +96,43 @@ export default function JuriaPage() {
   const archiveView = useJuriaStore((s) => s.archiveView);
   const tab = useJuriaStore((s) => s.activeTab);
   const setTab = useJuriaStore((s) => s.setActiveTab);
+  const selectTab = useCallback(
+    (next: JuriaTab) => {
+      setTab(next);
+      const id = useJuriaStore.getState().activeProjectId;
+      if (id) {
+        try {
+          localStorage.setItem(`jure.juria.tab.${id}`, next);
+        } catch {
+          /* ignore */
+        }
+      }
+      setParams(
+        (prev) => {
+          const n = new URLSearchParams(prev);
+          if (next && next !== 'chat') n.set('tab', next);
+          else n.delete('tab');
+          return n;
+        },
+        { replace: true }
+      );
+    },
+    [setParams, setTab]
+  );
+  useEffect(() => {
+    if (!activeId || tabProjectRef.current === activeId) return;
+    tabProjectRef.current = activeId;
+    const fromUrl = initialTabRef.current;
+    initialTabRef.current = null;
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(`jure.juria.tab.${activeId}`);
+    } catch {
+      stored = null;
+    }
+    const next = isJuriaTab(fromUrl) ? fromUrl : isJuriaTab(stored) ? stored : 'chat';
+    if (useJuriaStore.getState().activeTab !== next) setTab(next);
+  }, [activeId, setTab]);
   const createQuickChat = useJuriaStore((s) => s.createQuickChat);
 
   const project =
@@ -120,8 +179,8 @@ export default function JuriaPage() {
 
   // Simple chats are chat-only
   useEffect(() => {
-    if (project?.is_simple && tab !== 'chat') setTab('chat');
-  }, [project?.is_simple, tab, setTab]);
+    if (project?.is_simple && tab !== 'chat') selectTab('chat');
+  }, [project?.is_simple, tab, selectTab]);
 
   useEffect(() => {
     void loadInitial();
@@ -184,6 +243,7 @@ export default function JuriaPage() {
               tabletOpen ? 'md:flex' : 'lg:flex',
             )}
           >
+            <PaneBoundary>
             <JuriaProjectSidebar
               onNewProject={() => setCreateOpen(true)}
               onQuickChat={() => void startQuickChat()}
@@ -191,6 +251,7 @@ export default function JuriaPage() {
               onOpenProject={openProject}
               onCollapse={() => setProjectsNavOpen(false)}
             />
+            </PaneBoundary>
           </div>
         ) : (
           <JuriaProjectSidebar
@@ -270,7 +331,13 @@ export default function JuriaPage() {
             </div>
           ) : (
             <>
-              <JuriaProjectHeader project={project} tab={tab} onTab={setTab} />
+              <JuriaProjectHeader
+                project={project}
+                tab={tab}
+                onTab={selectTab}
+                panelOpen={panelOpen}
+                onTogglePanel={() => setPanelOpen((v) => !v)}
+              />
               {!project.is_simple && tab === 'overview' && <JuriaOverview project={project} />}
               {tab === 'chat' && !project.is_simple && (
                 <JuriaContextBar project={project} context={project.context} />
@@ -289,6 +356,9 @@ export default function JuriaPage() {
               )}
               {!project.is_simple && tab === 'activity' && <JuriaActivityPanel />}
               {!project.is_simple && tab === 'instructions' && <JuriaProjectSettings project={project} />}
+              {panelOpen && !project.is_simple ? (
+                <WorkspaceDrawer project={project} onClose={() => setPanelOpen(false)} />
+              ) : null}
             </>
           )}
         </div>

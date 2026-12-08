@@ -118,6 +118,7 @@ INSTALLED_APPS = [
     "users",
     "clients",
     "cases",
+    "court_tracking",
     "cabinets",
     "jurisdictions",
     "lawyers",
