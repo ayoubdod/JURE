@@ -49,6 +49,13 @@ import { getJuriaErrorMessage, isJuriaDisabledError, juriaMissingIdError } from 
 import { detectInitialLanguage, tFor } from '@/i18n';
 import { stripActMarkdown } from '@/components/juria/juriaConstants';
 
+function isCanceledRequest(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false;
+  const name = (e as { name?: string }).name;
+  const code = (e as { code?: string }).code;
+  return name === 'CanceledError' || name === 'AbortError' || code === 'ERR_CANCELED';
+}
+
 function juriaFallbackError(e: unknown): Error {
   return new Error(getJuriaErrorMessage(e) || tFor(detectInitialLanguage()).errors.generic);
 }
@@ -797,6 +804,7 @@ const useJuriaStore = create<JuriaStoreState>()((set, get) => ({
           if (pid) void get().loadProjectDetail(pid).catch(() => undefined);
           await get().loadUsage();
         } catch (e) {
+          if (isCanceledRequest(e)) throw e;
           if (isJuriaDisabledError(e)) set({ juriaUnavailable: true });
           throw juriaFallbackError(e);
         } finally {

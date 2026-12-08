@@ -3,6 +3,7 @@ import { ArrowUp, Paperclip, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { JURIA_MODE_VISUAL } from '@/components/juria/juriaConstants';
+import { formatBytes } from '@/components/juria/workspace/juriaLayout';
 import { CaseLinkDropdown } from '@/components/juria/CaseLinkDropdown';
 import type { JuriaMode } from '@/types/juria';
 import { useAppTranslation } from '@/i18n';
@@ -48,6 +49,9 @@ export function JuriaComposer({
   onAddFromCase,
   onAddFromLibrary,
   canAddFromCase,
+  busy,
+  onStop,
+  mentions,
 }: {
   mode: JuriaMode;
   modeReadOnly?: boolean;
@@ -69,12 +73,14 @@ export function JuriaComposer({
   onAddFromCase?: () => void;
   onAddFromLibrary?: () => void;
   canAddFromCase?: boolean;
+  busy?: boolean;
+  onStop?: () => void;
+  mentions?: { id: string; title: string }[];
 }) {
   const { t } = useAppTranslation();
   const ta = useRef<HTMLTextAreaElement>(null);
   const [localFile, setLocalFile] = useState<File | null>(null);
   const [localLang, setLocalLang] = useState<AskLang>(readAskLang);
-  const [expanded, setExpanded] = useState(false);
   const file = attachment !== undefined ? attachment : localFile;
   const setFile = onAttachmentChange ?? setLocalFile;
   const askLang = askLangProp ?? localLang;
@@ -93,9 +99,8 @@ export function JuriaComposer({
     if (!el) return;
     el.style.height = 'auto';
     // Allow longer legal prompts without turning the shell into a stadium pill.
-    const next = Math.min(Math.max(el.scrollHeight, 32), 200);
+    const next = Math.min(Math.max(el.scrollHeight, 32), 144);
     el.style.height = `${next}px`;
-    setExpanded(next > 40 || value.includes('\n'));
   }, [value]);
 
   const pickFile = () => {
@@ -114,10 +119,16 @@ export function JuriaComposer({
     input.click();
   };
 
-  const modes: JuriaMode[] = ['LEGAL_RESEARCH', 'CONTRACT_ANALYSIS', 'DOCUMENT_DRAFTING', 'CHAT'];
+  const modes: JuriaMode[] = ['CHAT', 'CONTRACT_ANALYSIS', 'LEGAL_RESEARCH', 'DOCUMENT_DRAFTING'];
   const langs: AskLang[] = ['fr', 'en', 'ar', 'darija'];
   const hero = variant === 'hero';
-  const rtlPrompt = askLang === 'ar';
+  const rtlPrompt = askLang === 'ar' || askLang === 'darija';
+  const slashOpen = value.trim() === '/' || value.startsWith('/') && !value.includes(' ') && value.length < 24;
+  const atMatch = value.match(/(?:^|\s)@([^\s@]*)$/);
+  const atQuery = (atMatch?.[1] || '').toLowerCase();
+  const mentionHits = atMatch
+    ? (mentions || []).filter((item) => item.title.toLowerCase().includes(atQuery)).slice(0, 6)
+    : [];
 
   return (
     <div
@@ -130,11 +141,53 @@ export function JuriaComposer({
             )
       )}
     >
+      {slashOpen ? (
+        <div role="listbox" aria-label={t.juria.modes[mode].label} className="mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          {modes.map((m) => {
+            const Icon = JURIA_MODE_VISUAL[m].Icon;
+            return (
+              <button
+                key={m}
+                type="button"
+                role="option"
+                className="flex w-full items-start gap-2 px-3 py-2 text-start hover:bg-slate-50 dark:hover:bg-slate-800"
+                onClick={() => {
+                  onModeChange(m);
+                  onChange('');
+                }}
+              >
+                <Icon className="mt-0.5 h-4 w-4 text-[#64499D]" />
+                <span>
+                  <span className="block text-[13px] font-medium">{t.juria.modes[m].label}</span>
+                  <span className="block text-[12px] text-slate-500">{t.juria.modes[m].desc}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {mentionHits.length > 0 ? (
+        <div role="listbox" className="mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+          {mentionHits.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="option"
+              dir="auto"
+              className="block w-full truncate px-3 py-2 text-start text-[13px] hover:bg-slate-50 dark:hover:bg-slate-800"
+              onClick={() => onChange(value.replace(/(?:^|\s)@([^\s@]*)$/, (all) => all.replace(/@[^\s@]*$/, `@${item.title} `)))}
+            >
+              {item.title}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {file && (
         <div className="mb-2 flex items-center gap-2">
-          <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-slate-100 px-2 py-1 text-[11px] dark:bg-slate-800">
+          <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[12px] dark:border-slate-700 dark:bg-slate-800">
             <span className="truncate">{file.name}</span>
-            <button type="button" className="rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700" onClick={() => setFile(null)}>
+            <span className="shrink-0 text-slate-400">{formatBytes(file.size)}</span>
+            <button type="button" className="rounded p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700" onClick={() => setFile(null)} aria-label={t.juria.workspace.actions.remove}>
               <X className="h-3 w-3" />
             </button>
           </span>
@@ -146,7 +199,7 @@ export function JuriaComposer({
         className={cn(
           'flex items-end gap-1 border border-slate-200 bg-white px-1.5 py-1 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[border-radius] dark:border-slate-700 dark:bg-slate-900 sm:gap-1.5 sm:px-2',
           // Single-line keeps a soft pill; multi-line drops the stadium corners.
-          expanded ? 'rounded-2xl px-2 py-1.5 sm:px-2.5' : 'rounded-full'
+          'rounded-2xl px-2 py-1.5 sm:px-2.5'
         )}
       >
         <DropdownMenu>
@@ -195,18 +248,31 @@ export function JuriaComposer({
           disabled={disabled}
           enterKeyHint="send"
           placeholder={hero ? t.juria.askPlaceholder : t.juria.modes[mode].placeholder}
-          className="max-h-[200px] min-h-[32px] flex-1 resize-none bg-transparent py-1.5 font-sans text-[15px] leading-5 text-slate-900 focus:outline-none sm:text-[13px] dark:text-slate-100"
+          aria-label={t.juria.modes[mode].placeholder}
+          className="max-h-36 min-h-[32px] flex-1 resize-none bg-transparent py-1.5 font-sans text-[15px] leading-6 text-slate-900 focus:outline-none dark:text-slate-100"
         />
-        <Button
-          type="button"
-          size="icon"
-          className="mb-px h-8 w-8 shrink-0 rounded-full bg-[#64499D] hover:bg-[#4D3680]"
-          disabled={disabled || (!value.trim() && !file)}
-          onClick={onSend}
-          aria-label={t.juria.send}
-        >
-          <ArrowUp className="h-4 w-4" strokeWidth={2.4} />
-        </Button>
+        {busy && onStop ? (
+          <Button
+            type="button"
+            size="icon"
+            className="mb-px h-8 w-8 shrink-0 rounded-full bg-slate-900 hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900"
+            onClick={onStop}
+            aria-label={t.juria.workspace.shell.stop}
+          >
+            <span className="h-2.5 w-2.5 rounded-[2px] bg-current" />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="icon"
+            className="mb-px h-8 w-8 shrink-0 rounded-full bg-[#64499D] hover:bg-[#4D3680]"
+            disabled={disabled || (!value.trim() && !file)}
+            onClick={onSend}
+            aria-label={t.juria.send}
+          >
+            <ArrowUp className="h-4 w-4 rtl:-rotate-0" strokeWidth={2.4} />
+          </Button>
+        )}
       </div>
 
       <div className="mt-1.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -242,21 +308,24 @@ export function JuriaComposer({
           </div>
         }
 
-        <div className="inline-flex shrink-0 rounded-lg border border-slate-200 p-0.5 text-[11px] dark:border-slate-700">
-          {langs.map((lang) => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
             <button
-              key={lang}
               type="button"
-              onClick={() => setAskLang(lang)}
-              className={cn(
-                'h-8 min-w-8 rounded-md px-2 font-medium transition',
-                askLang === lang ? 'bg-[#64499D]/10 text-[#64499D]' : 'text-slate-500 hover:text-slate-800'
-              )}
+              className="inline-flex h-8 shrink-0 items-center rounded-lg border border-slate-200 px-2 text-[12px] font-medium text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D] dark:border-slate-700 dark:text-slate-200"
+              aria-label={t.juria.workspace.create.language}
             >
-              {t.juria.askLang[lang]}
+              {t.juria.askLang[askLang]}
             </button>
-          ))}
-        </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-36">
+            {langs.map((lang) => (
+              <DropdownMenuItem key={lang} onClick={() => setAskLang(lang)}>
+                {t.juria.askLang[lang]}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {showCaseLink &&
           (linkedCase ? (
@@ -275,7 +344,7 @@ export function JuriaComposer({
             </div>
           ))}
 
-        <p className="ms-auto hidden shrink-0 text-[10px] text-slate-400 lg:block">{t.juria.keyboardHint}</p>
+        <p className="ms-auto min-w-0 truncate text-[11px] text-slate-400">{t.juria.workspace.shell.composerHint}</p>
       </div>
     </div>
   );

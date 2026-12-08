@@ -56,6 +56,7 @@ urlpatterns = [
     path('api/v1/commons/', include('commons.urls')),
     path('api/v1/cases/<int:case_id>/', include('finance.case_urls')),
     path('api/v1/cases/', include('cases.urls')),
+    path('api/v1/court-tracking/', include('court_tracking.urls')),
     path('api/v1/consultations/', include('consultations.urls')),
     path('api/v1/portal/', include('consultations.portal_urls')),
     path('api/v1/finance/', include('finance.urls')),

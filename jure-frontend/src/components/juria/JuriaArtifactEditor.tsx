@@ -17,6 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { getJuriaErrorMessage } from '@/utils/juriaErrors';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
 import { cn } from '@/lib/utils';
+import { DOCUMENT_DRAFT_TYPES } from '@/components/juria/juriaConstants';
 
 const EXPORT_FORMATS = ['docx', 'pdf', 'txt', 'md'] as const;
 
@@ -75,6 +76,7 @@ export function JuriaArtifactEditor({ projectId }: { projectId: string }) {
   const [saving, setSaving] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [browsing, setBrowsing] = useState(true);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [history, setHistory] = useState<EditSnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
@@ -352,6 +354,53 @@ export function JuriaArtifactEditor({ projectId }: { projectId: string }) {
     }
   };
 
+  if (browsing && artifacts.length > 0) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <p className="text-sm font-medium text-slate-800 dark:text-white">{a.documents}</p>
+          <Button
+            size="sm"
+            className="bg-[#64499D] hover:bg-[#4D3680]"
+            onClick={() =>
+              void apiJuriaCreateArtifact(projectId, { title: a.newDocument, content_html: '<p></p>' }).then(() =>
+                load(projectId)
+              )
+            }
+          >
+            {a.createDoc}
+          </Button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {artifacts.map((item) => {
+            const meta = DOCUMENT_DRAFT_TYPES.find((row) => row.apiType === item.artifact_type);
+            const Icon = meta?.Icon || FileText;
+            const typeLabel = meta ? t.juria.draftTypes[meta.id] : item.artifact_type;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveId(item.id);
+                  setBrowsing(false);
+                }}
+                className="rounded-xl border border-slate-200 bg-white p-4 text-start hover:border-[#64499D]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D] dark:border-slate-800 dark:bg-slate-950"
+              >
+                <Icon className="h-4 w-4 text-[#64499D]" />
+                <p dir="auto" className="mt-2 line-clamp-2 text-[15px] font-medium text-slate-900 dark:text-white">
+                  {item.title}
+                </p>
+                <p className="mt-1 text-[12px] text-slate-500">
+                  {typeLabel} · v{item.current_version}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   if (!artifacts.length) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6 text-center sm:p-8">
@@ -374,6 +423,10 @@ export function JuriaArtifactEditor({ projectId }: { projectId: string }) {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
       <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-3 py-2 md:hidden dark:border-slate-800">
+        <Button type="button" size="sm" variant="ghost" className="h-9 gap-1.5" onClick={() => setBrowsing(true)}>
+          <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+          {a.documents}
+        </Button>
         <Button
           type="button"
           size="sm"
@@ -399,6 +452,14 @@ export function JuriaArtifactEditor({ projectId }: { projectId: string }) {
           listOpen ? 'absolute inset-0 z-20 border-b p-3 md:static md:inset-auto' : 'hidden md:block'
         )}
       >
+        <button
+          type="button"
+          className="mb-2 hidden w-full items-center gap-1 rounded-lg px-2 py-1.5 text-start text-[12px] font-medium text-[#64499D] hover:bg-[#64499D]/5 md:flex"
+          onClick={() => setBrowsing(true)}
+        >
+          <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+          {a.documents}
+        </button>
         <div className="mb-2 flex items-center justify-between md:hidden">
           <p className="text-sm font-medium">{a.documents}</p>
           <button type="button" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100" onClick={() => setListOpen(false)}>

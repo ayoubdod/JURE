@@ -7,6 +7,7 @@ import {
   FileText,
   Folder,
   Gavel,
+  Landmark,
   LayoutDashboard,
   Scale,
   Sparkles,
@@ -26,6 +27,7 @@ import LitigationOverview from './LitigationOverview';
 import LitigationDetails from './LitigationDetails';
 import LitigationParties from './LitigationParties';
 import LitigationHearings from './LitigationHearings';
+import CourtTrackingPanel from './CourtTrackingPanel';
 import {
   WorkspaceActivity,
   WorkspaceAppointments,
@@ -149,6 +151,12 @@ export default function LitigationDetailWorkspace({
       label: shellCopy.groups.activity,
       icon: Activity,
     });
+    items.push({
+      id: 'courtTracking',
+      leaf: 'courtTracking',
+      label: copy.sections.courtTracking,
+      icon: Landmark,
+    });
     if (JURIA_ENABLED) {
       items.push({
         id: 'juria',
@@ -159,7 +167,7 @@ export default function LitigationDetailWorkspace({
       });
     }
     return items;
-  }, [shellCopy, showFinance, summary, tf, lastSegmentRef]);
+  }, [shellCopy, showFinance, summary, tf, lastSegmentRef, copy.sections.courtTracking]);
 
   const segmentOptions = (segmentLeaves ?? []).map((leaf) => ({
     id: leaf,
@@ -352,6 +360,9 @@ export default function LitigationDetailWorkspace({
       {showFinance && activeLeaf === 'finance' ? <FinanceTab caseId={caseItem.id} /> : null}
       {JURIA_ENABLED && activeLeaf === 'juria' ? <JuriaCasePanel caseItem={caseItem} /> : null}
       {activeLeaf === 'activity' ? <WorkspaceActivity caseItem={caseItem} /> : null}
+      {activeLeaf === 'courtTracking' ? (
+        <CourtTrackingPanel caseItem={caseItem} canEdit={canEdit} onCaseChange={onCaseChange} />
+      ) : null}
     </CaseWorkspaceShell>
   );
 }

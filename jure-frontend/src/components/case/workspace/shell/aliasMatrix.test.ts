@@ -31,6 +31,7 @@ const ALIAS_MATRIX: AliasRow[] = [
   { type: 'LITIGATION', tab: 'finance', leaf: 'finance', group: 'finance' },
   { type: 'LITIGATION', tab: 'activity', leaf: 'activity', group: 'activity' },
   { type: 'LITIGATION', tab: 'juria', leaf: 'juria', group: 'juria' },
+  { type: 'LITIGATION', tab: 'courtTracking', leaf: 'courtTracking', group: 'courtTracking' },
   { type: 'LITIGATION', tab: 'nope', leaf: 'overview', group: 'overview' },
   // Administrative
   { type: 'ADMINISTRATIVE', tab: null, leaf: 'overview', group: 'overview' },

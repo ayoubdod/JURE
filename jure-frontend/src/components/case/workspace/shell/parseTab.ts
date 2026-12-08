@@ -14,6 +14,7 @@ const LITIGATION_LEAVES: CaseWorkspaceLeaf[] = [
   'finance',
   'juria',
   'activity',
+  'courtTracking',
 ];
 
 const ADMINISTRATIVE_LEAVES: CaseWorkspaceLeaf[] = [
@@ -48,6 +49,8 @@ function groupForLeaf(type: CaseWorkspaceType, leaf: CaseWorkspaceLeaf): CaseWor
   if (leaf === 'juria') return 'juria';
   if (leaf === 'activity') return 'activity';
   if (leaf === 'documents') return 'documents';
+
+  if (leaf === 'courtTracking') return 'courtTracking';
 
   if (type === 'LITIGATION') {
     if (leaf === 'caseDetails' || leaf === 'parties') return 'caseFile';

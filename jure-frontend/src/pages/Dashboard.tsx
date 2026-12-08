@@ -1,40 +1,34 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  Users, Briefcase, CheckSquare, Megaphone, Eye, ArrowRight,
-  CalendarPlus, FolderPlus, ClipboardList, UserPlus,
-  ShieldAlert, BookOpenCheck, Flag, X, Scale, Sparkles, StickyNote,
+  BookOpenCheck,
+  CalendarPlus,
+  ClipboardList,
+  FileArchive,
+  Flag,
+  FolderPlus,
+  FilePlus,
+  Scale,
+  ShieldAlert,
+  Sparkles,
+  StickyNote,
+  UserPlus,
+  Users,
+  type LucideIcon,
 } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import AddClientDialog from '../components/client/AddClientDialog';
 import useUserStore from '@/stores/userStore';
 import TaskUpdateModal, { TaskUpdateModalRef } from '@/components/task/TaskUpdateModal';
 import { TaskDetailPanel } from '@/components/calendar/EmbeddedDetailPanels';
 import { navigateToCaseById } from '@/lib/caseRoutes';
-import { useNavigate } from 'react-router';
 import { apiUpdateTask } from '@/services/task/api';
 import { TaskStatus } from '@/utils/constants';
 import { useShortcuts } from '@/context/ShortcutsContext';
-import { HintKbd } from '@/components/shortcuts/Kbd';
 import type { ShortcutActionId } from '@/shortcuts/types';
 import { hasPermission } from '@/utils/permissions';
 import { JURIA_ENABLED } from '@/config/features';
-
-import ResearchNotebookCard from '@/components/dashboard/ResearchNotebookCard';
-import DashboardCollapsibleCard from '@/components/dashboard/DashboardCollapsibleCard';
-import AttentionSection from '@/components/dashboard/overview/AttentionSection';
-import KpiOverview from '@/components/dashboard/overview/KpiOverview';
-import MyDaySection from '@/components/dashboard/overview/MyDaySection';
-import FinanceSnapshot from '@/components/dashboard/overview/FinanceSnapshot';
-import PortfolioSection from '@/components/dashboard/overview/PortfolioSection';
-import CrmHeuristicsSection from '@/components/dashboard/overview/CrmHeuristicsSection';
-import TeamOverdueSection from '@/components/dashboard/overview/TeamOverdueSection';
-import ConflictReviewQueue from '@/components/dashboard/overview/ConflictReviewQueue';
-import JuriaAssistSection from '@/components/dashboard/overview/JuriaAssistSection';
-import EvidenceManagerCard from '@/components/dashboard/EvidenceManagerCard';
-import { WorkspacePageHeader } from '@/components/workspace/WorkspaceChrome';
-
 import {
   apiDismissAnnouncement,
   apiGetCabinetStats,
@@ -47,14 +41,29 @@ import {
 } from '@/services/dashboard/api';
 import { devError } from '@/utils/devLog';
 import { eventBus } from '@/utils/eventBus';
-import {
-  dismissAnnouncementLocally,
-  isAnnouncementDismissed,
-} from '@/utils/announcementDismiss';
+import { dismissAnnouncementLocally, isAnnouncementDismissed } from '@/utils/announcementDismiss';
 import { useAuthenticatedObjectUrl } from '@/lib/authenticatedMedia';
 import { BACKEND_BASE_URL } from '@/utils/constants';
-import { formatDate, formatRelativeTime, useAppTranslation, type Lang } from '@/i18n';
-import { AnnouncementLearnMoreLink } from '@/components/dashboard/AnnouncementLearnMoreLink';
+import { formatDate, formatRelativeTime, intlLocale, useAppTranslation, type Lang } from '@/i18n';
+import { cn } from '@/lib/utils';
+
+import DashboardHeader, { type HeaderAction } from '@/components/dashboard/home/DashboardHeader';
+import AnnouncementBar from '@/components/dashboard/home/AnnouncementBar';
+import AttentionList from '@/components/dashboard/home/AttentionList';
+import KpiRow from '@/components/dashboard/home/KpiRow';
+import AgendaTimeline from '@/components/dashboard/home/AgendaTimeline';
+import PortfolioCard from '@/components/dashboard/home/PortfolioCard';
+import RecentCard from '@/components/dashboard/home/RecentCard';
+import FinanceSnapshotCard from '@/components/dashboard/home/FinanceSnapshotCard';
+import StaleMattersCard from '@/components/dashboard/home/StaleMattersCard';
+import CompactCountCard from '@/components/dashboard/home/CompactCountCard';
+import AssistantPanel from '@/components/dashboard/home/AssistantPanel';
+import ToolsGrid, { type ToolItem } from '@/components/dashboard/home/ToolsGrid';
+import { useResearchNoteCount } from '@/components/dashboard/home/useResearchNoteCount';
+import { InlineError, WidgetBoundary } from '@/components/dashboard/home/DashboardCard';
+import { ROW_BUTTON } from '@/components/dashboard/home/dashboardStyles';
+import { buildAttentionRows, type AttentionRow } from '@/components/dashboard/home/dashboardHelpers';
+import { useDashboardPrefs, type DashboardWidgetId } from '@/components/dashboard/home/useDashboardPrefs';
 
 function resolveAnnouncementMediaUrl(url: string | null | undefined): string | null {
   if (!url?.trim()) return null;
@@ -64,123 +73,33 @@ function resolveAnnouncementMediaUrl(url: string | null | undefined): string | n
   return `${base}${u.startsWith('/') ? '' : '/'}${u}`;
 }
 
-const ANNOUNCEMENT_GLASS =
-  'relative min-w-0 w-full overflow-hidden rounded-2xl border border-white/20 dark:border-white/10 ' +
-  'bg-gradient-to-br from-[#5B3F96] via-[#64499D] to-[#2F6F73] ' +
-  'dark:from-[#4A3480] dark:via-[#3E2D71] dark:to-[#1F4F52] ' +
-  'shadow-[0_12px_40px_-12px_rgba(100,73,157,0.55)] ' +
-  'before:pointer-events-none before:absolute before:inset-0 before:bg-[radial-gradient(120%_80%_at_100%_0%,rgba(78,205,196,0.28),transparent_55%)]';
-
-const ANNOUNCEMENT_TITLE = 'text-[15px] font-semibold tracking-tight text-white';
-const ANNOUNCEMENT_BODY = 'mt-1.5 text-[13px] leading-relaxed text-white/80';
-
-const ANNOUNCEMENT_STYLES: Record<
-  string,
-  { card: string; iconWrap: string; title: string; body: string }
-> = {
-  INFO: {
-    card: ANNOUNCEMENT_GLASS,
-    iconWrap:
-      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/25 bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
-    title: ANNOUNCEMENT_TITLE,
-    body: ANNOUNCEMENT_BODY,
-  },
-  PRODUCT_UPDATE: {
-    card: ANNOUNCEMENT_GLASS,
-    iconWrap:
-      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/25 bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
-    title: ANNOUNCEMENT_TITLE,
-    body: ANNOUNCEMENT_BODY,
-  },
-  FEATURE: {
-    card: ANNOUNCEMENT_GLASS,
-    iconWrap:
-      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/25 bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
-    title: ANNOUNCEMENT_TITLE,
-    body: ANNOUNCEMENT_BODY,
-  },
-  MAINTENANCE: {
-    card: ANNOUNCEMENT_GLASS,
-    iconWrap:
-      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-200/30 bg-amber-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
-    title: ANNOUNCEMENT_TITLE,
-    body: ANNOUNCEMENT_BODY,
-  },
-  SUCCESS: {
-    card: ANNOUNCEMENT_GLASS,
-    iconWrap:
-      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-200/30 bg-emerald-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
-    title: ANNOUNCEMENT_TITLE,
-    body: ANNOUNCEMENT_BODY,
-  },
-  WARNING: {
-    card: ANNOUNCEMENT_GLASS,
-    iconWrap:
-      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-200/30 bg-amber-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
-    title: ANNOUNCEMENT_TITLE,
-    body: ANNOUNCEMENT_BODY,
-  },
-  IMPORTANT: {
-    card: ANNOUNCEMENT_GLASS,
-    iconWrap:
-      'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rose-200/35 bg-rose-400/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]',
-    title: ANNOUNCEMENT_TITLE,
-    body: ANNOUNCEMENT_BODY,
-  },
-};
-
-const ICONS: Record<string, LucideIcon> = {
-  Users,
-  Briefcase,
-  CheckSquare,
-  ClipboardList,
-};
-
-type ApiActivity = DashboardOverview['recent_activity'][number];
-
-function caseClientLabel(client: string | null | undefined, noClient: string): string {
-  const name = (client ?? '').trim();
-  if (!name || name === 'No Client') return noClient;
-  return name;
-}
-
-function activityLabel(
-  a: ApiActivity,
-  copy: {
-    taskCompleted: string;
-    clientAdded: string;
-    documentUploaded: string;
-    clientFallback: string;
-  },
-  tf: (template: string, vars: Record<string, string | number>) => string,
-): string {
-  if (a.kind === 'notification') {
-    return (a.title ?? '').trim() || a.message;
+function hijriDate(lang: Lang, date: Date): string | null {
+  if (lang !== 'ar') return null;
+  try {
+    return new Intl.DateTimeFormat(`${intlLocale(lang)}-u-ca-islamic-umalqura`, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    return null;
   }
-  const title = (a.title ?? '').trim() || copy.clientFallback;
-  if (a.kind === 'task_completed') return tf(copy.taskCompleted, { title });
-  if (a.kind === 'client_added') return tf(copy.clientAdded, { title });
-  if (a.kind === 'document_uploaded') return tf(copy.documentUploaded, { title });
-  return a.message;
 }
 
-function activityWhen(a: ApiActivity, lang: Lang, todayLabel: string): string {
-  if (a.at) {
-    const formatted = formatRelativeTime(a.at, lang);
-    if (formatted) return formatted;
-  }
-  if (a.ago === 'today') return todayLabel;
-  return a.ago;
-}
+type CreateAction = {
+  id: ShortcutActionId;
+  title: string;
+  icon: LucideIcon;
+  keys: string[];
+  permission?: API.Permission;
+};
 
 const Dashboard = () => {
-  const { t, tf, enumLabel, enumPretty, lang } = useAppTranslation();
+  const { t, tf, lang } = useAppTranslation();
   const d = t.dashboard;
+  const h = d.home;
   const { runAction } = useShortcuts();
-  const [openDialogs, setOpenDialogs] = useState({
-    client: false,
-    case: false,
-  });
+  const [openDialogs, setOpenDialogs] = useState({ client: false, case: false });
 
   const [loading, setLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState(false);
@@ -191,70 +110,53 @@ const Dashboard = () => {
   const { toast } = useToast();
   const { user } = useUserStore();
   const userRole = user?.role;
+  const { prefs, isVisible, toggleWidget, setDensity, toggleAmounts, reset } = useDashboardPrefs();
+  const noteCount = useResearchNoteCount();
 
   const taskUpdateModalRef = useRef<TaskUpdateModalRef>(null);
   const navigate = useNavigate();
 
-  const loadOverview = async (opts?: { silent?: boolean }) => {
-    try {
-      if (!opts?.silent) setLoading(true);
-      setLoadError(false);
-      const response = await apiGetCabinetStats();
-      setOverview(response.data);
-    } catch (err) {
-      devError('Dashboard API error:', err);
-      setLoadError(true);
-      setOverview(null);
-      toast({
-        title: d.loadErrorTitle,
-        description: d.loadErrorDescription,
-        variant: 'destructive',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const refreshOverview = async () => {
-    await loadOverview({ silent: true });
-  };
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
+  const loadOverview = useCallback(
+    async (opts?: { silent?: boolean; isMounted?: () => boolean }) => {
+      const alive = opts?.isMounted ?? (() => true);
       try {
-        setLoading(true);
+        if (!opts?.silent) setLoading(true);
         setLoadError(false);
         const response = await apiGetCabinetStats();
-        if (!mounted) return;
+        if (!alive()) return;
         setOverview(response.data);
       } catch (err) {
-        if (!mounted) return;
+        if (!alive()) return;
         devError('Dashboard API error:', err);
         setLoadError(true);
         setOverview(null);
-        toast({
-          title: d.loadErrorTitle,
-          description: d.loadErrorDescription,
-          variant: 'destructive',
-        });
+        toast({ title: d.loadErrorTitle, description: d.loadErrorDescription, variant: 'destructive' });
       } finally {
-        if (mounted) setLoading(false);
+        if (alive()) setLoading(false);
       }
-    })();
+    },
+    [toast, d.loadErrorTitle, d.loadErrorDescription],
+  );
+
+  const refreshOverview = useCallback(() => loadOverview({ silent: true }), [loadOverview]);
+
+  useEffect(() => {
+    let mounted = true;
+    void loadOverview({ isMounted: () => mounted });
     return () => {
       mounted = false;
     };
-  }, [toast, d.loadErrorTitle, d.loadErrorDescription]);
+  }, [loadOverview]);
 
   useEffect(() => {
     const onCaseUpdated = () => {
-      void loadOverview({ silent: true });
+      void refreshOverview();
     };
     eventBus.on('case-updated', onCaseUpdated);
     return () => eventBus.off('case-updated', onCaseUpdated);
-  }, []);
+  }, [refreshOverview]);
 
+  const initialLoading = loading && !overview;
   const metaRole = overview?.meta?.role;
   const metaScope = overview?.meta?.scope;
   const effectiveRole = metaRole || userRole;
@@ -266,18 +168,20 @@ const Dashboard = () => {
     return labels[role] || role;
   }, [effectiveRole, t.team.roles]);
 
-  const scopeLabel = metaScope === 'personal' ? d.subtitlePersonal : d.subtitleCabinet;
+  const firmName = (user?.firm_name || user?.trade_name || user?.cabinet_name || user?.cabinet?.name || '').trim();
 
-  const headerSubtitle = useMemo(() => {
-    const dateLine = tf(d.todayDate, { date: formatDate(new Date(), lang) });
-    if (roleLabel && metaScope) {
-      return `${dateLine} · ${tf(d.roleContext, {
-        role: roleLabel,
-        scope: metaScope === 'personal' ? d.subtitlePersonal : d.subtitleCabinet,
-      })}`;
-    }
-    return `${dateLine} · ${scopeLabel || d.subtitle}`;
-  }, [d, lang, metaScope, roleLabel, scopeLabel, tf]);
+  const dateLine = useMemo(() => {
+    const now = new Date();
+    const gregorian = formatDate(now, lang, { weekday: 'long' });
+    const hijri = hijriDate(lang, now);
+    return tf(d.todayDate, { date: hijri ? `${gregorian} · ${hijri}` : gregorian });
+  }, [d.todayDate, lang, tf]);
+
+  const headerContext = useMemo(() => {
+    const scope = metaScope === 'personal' ? d.subtitlePersonal : metaScope ? d.subtitleCabinet : d.subtitle;
+    const roleScope = roleLabel && metaScope ? tf(d.roleContext, { role: roleLabel, scope }) : scope;
+    return [firmName, roleScope].filter(Boolean).join(' · ');
+  }, [d, firmName, metaScope, roleLabel, tf]);
 
   const displayAnnouncement = useMemo(() => {
     const ann = overview?.announcement ?? null;
@@ -285,6 +189,8 @@ const Dashboard = () => {
     if (announcementHidden || isAnnouncementDismissed(ann.id)) return null;
     return ann;
   }, [overview, announcementHidden]);
+
+  const announcementMediaUrl = useAuthenticatedObjectUrl(resolveAnnouncementMediaUrl(displayAnnouncement?.media_url));
 
   const handleHideAnnouncement = async () => {
     const ann = overview?.announcement;
@@ -298,76 +204,64 @@ const Dashboard = () => {
     }
   };
 
-  const displayCases: DashboardCaseItem[] = useMemo(
-    () => (overview?.recent_cases ?? []).slice(0, 3),
-    [overview]
+  const can = useCallback(
+    (permission?: API.Permission) =>
+      !permission || !effectiveRole || hasPermission(permission, effectiveRole as API.Role),
+    [effectiveRole],
   );
 
-  const displayActivity: ApiActivity[] = useMemo(
-    () => overview?.recent_activity ?? [],
-    [overview]
-  );
-
-  const attentionItems = overview?.attention ?? [];
-  const finance = overview?.finance ?? null;
-
-  type QuickAction = {
-    title: string;
-    icon: typeof UserPlus;
-    description: string;
-    action: ShortcutActionId;
-    keys: string[];
-    permission?: API.Permission;
-  };
-
-  const quickActions = useMemo(() => {
-    const all: QuickAction[] = [
-      { title: d.quickActions.addClientTitle, icon: UserPlus, description: d.quickActions.addClientDescription, action: 'create-client', keys: ['C', 'C'], permission: 'clients.create' },
-      { title: d.quickActions.createCaseTitle, icon: FolderPlus, description: d.quickActions.createCaseDescription, action: 'create-case', keys: ['C', 'M'], permission: 'cases.create' },
-      { title: d.quickActions.scheduleAppointmentTitle, icon: CalendarPlus, description: d.quickActions.scheduleAppointmentDescription, action: 'create-appointment', keys: ['C', 'A'], permission: 'tasks.create' },
-      { title: d.quickActions.addTaskTitle, icon: ClipboardList, description: d.quickActions.addTaskDescription, action: 'create-task', keys: ['C', 'T'], permission: 'tasks.create' },
-      { title: d.quickActions.conflictCheckTitle, icon: ShieldAlert, description: d.quickActions.conflictCheckDescription, action: 'conflict-check', keys: ['C', 'F'], permission: 'cases.view' },
-      { title: d.quickActions.clauseLibraryTitle, icon: BookOpenCheck, description: d.quickActions.clauseLibraryDescription, action: 'clause-library', keys: ['C', 'L'], permission: 'cases.view' },
-      { title: d.quickActions.closeMatterTitle, icon: Flag, description: d.quickActions.closeMatterDescription, action: 'close-matter', keys: ['C', 'X'], permission: 'cases.edit' },
-    ];
-    // Unresolved role: keep actions visible so OWNER is not prematurely stripped.
-    if (!effectiveRole) return all;
-    return all.filter((qa) => !qa.permission || hasPermission(qa.permission, effectiveRole));
-  }, [d.quickActions, effectiveRole]);
-
-  const headerActions = useMemo(
+  const createActions = useMemo<CreateAction[]>(
     () =>
-      quickActions.filter((qa) =>
-        ['create-client', 'create-case', 'create-task', 'create-appointment'].includes(qa.action)
-      ),
-    [quickActions]
+      [
+        { id: 'create-case', title: d.quickActions.createCaseTitle, icon: FolderPlus, keys: ['C', 'M'], permission: 'cases.create' },
+        { id: 'create-client', title: d.quickActions.addClientTitle, icon: UserPlus, keys: ['C', 'C'], permission: 'clients.create' },
+        { id: 'create-task', title: d.quickActions.addTaskTitle, icon: ClipboardList, keys: ['C', 'T'], permission: 'tasks.create' },
+        { id: 'create-appointment', title: d.quickActions.scheduleAppointmentTitle, icon: CalendarPlus, keys: ['C', 'A'], permission: 'tasks.create' },
+      ].filter((a) => can(a.permission as API.Permission)) as CreateAction[],
+    [can, d.quickActions],
   );
 
-  const showJuria =
-    Boolean(overview?.tools?.juria_enabled) || JURIA_ENABLED;
+  const headerActions: HeaderAction[] = createActions.map((a) => ({
+    id: a.id,
+    title: a.title,
+    icon: a.icon,
+    keys: a.keys,
+    onClick: () => runAction(a.id),
+  }));
+  const primaryAction = headerActions.find((a) => a.id === 'create-case');
+  const secondaryActions = headerActions.filter((a) => a.id !== 'create-case');
+
+  const showJuria = Boolean(overview?.tools?.juria_enabled) || JURIA_ENABLED;
   const showJuriaAssist =
-    showJuria &&
-    (Boolean(overview?.tools?.juria_briefing) ||
-      Boolean(overview?.tools?.juria_ask) ||
-      JURIA_ENABLED);
+    showJuria && (Boolean(overview?.tools?.juria_briefing) || Boolean(overview?.tools?.juria_ask) || JURIA_ENABLED);
 
-  const toolsActions = useMemo(() => {
-    type ToolAction = {
-      title: string;
-      icon: LucideIcon;
-      description: string;
-      keys?: string[];
-      onClick: () => void;
-      id: string;
-      permission?: API.Permission;
-    };
+  const notesCountLabel =
+    noteCount == null
+      ? d.notebook.loading
+      : noteCount === 0
+        ? d.notebook.countZero
+        : noteCount === 1
+          ? t.notes.countOne
+          : tf(t.notes.count, { count: noteCount });
 
-    const tools: ToolAction[] = [
+  const tools = useMemo<ToolItem[]>(() => {
+    const items: (ToolItem & { permission?: API.Permission })[] = [];
+    if (showJuria) {
+      items.push({
+        id: 'juria',
+        title: d.tools.juriaTitle,
+        description: d.tools.juriaDescription,
+        icon: Sparkles,
+        keys: ['G', 'J'],
+        onClick: () => navigate(overview?.tools?.juria_path || '/dashboard/juria'),
+      });
+    }
+    items.push(
       {
         id: 'deadline-calculator',
         title: d.tools.deadlineCalculatorTitle,
-        icon: Scale,
         description: d.tools.deadlineCalculatorDescription,
+        icon: Scale,
         keys: ['C', 'Y'],
         permission: 'cases.view',
         onClick: () => runAction('deadline-calculator'),
@@ -375,56 +269,56 @@ const Dashboard = () => {
       {
         id: 'conflict-check',
         title: d.tools.conflictCheckTitle,
-        icon: ShieldAlert,
         description: d.tools.conflictCheckDescription,
+        icon: ShieldAlert,
         keys: ['C', 'F'],
         permission: 'cases.view',
         onClick: () => runAction('conflict-check'),
       },
       {
+        id: 'clause-library',
+        title: d.quickActions.clauseLibraryTitle,
+        description: d.quickActions.clauseLibraryDescription,
+        icon: BookOpenCheck,
+        keys: ['C', 'L'],
+        permission: 'cases.view',
+        onClick: () => runAction('clause-library'),
+      },
+      {
+        id: 'close-matter',
+        title: d.quickActions.closeMatterTitle,
+        description: d.quickActions.closeMatterDescription,
+        icon: Flag,
+        keys: ['C', 'X'],
+        permission: 'cases.edit',
+        onClick: () => runAction('close-matter'),
+      },
+      {
         id: 'research-notes',
         title: d.tools.researchNotesTitle,
+        description: notesCountLabel,
         icon: StickyNote,
-        description: d.tools.researchNotesDescription,
         onClick: () => navigate(overview?.tools?.research_notes_path || '/dashboard/notes'),
       },
-    ];
+      {
+        id: 'new-note',
+        title: d.notebook.newNote,
+        description: d.notebook.description,
+        icon: FilePlus,
+        onClick: () => navigate('/dashboard/notes?new=1'),
+      },
+      {
+        id: 'evidence',
+        title: d.evidence.title,
+        description: d.evidence.openMatterHint,
+        icon: FileArchive,
+        onClick: () => navigate('/dashboard/cases'),
+      },
+    );
+    return items.filter((it) => can(it.permission));
+  }, [can, d, navigate, notesCountLabel, overview?.tools, runAction, showJuria]);
 
-    if (showJuria) {
-      tools.unshift({
-        id: 'juria',
-        title: d.tools.juriaTitle,
-        icon: Sparkles,
-        description: d.tools.juriaDescription,
-        keys: ['G', 'J'],
-        onClick: () => navigate(overview?.tools?.juria_path || '/dashboard/juria'),
-      });
-    }
-
-    if (!effectiveRole) return tools;
-    return tools.filter((qa) => !qa.permission || hasPermission(qa.permission, effectiveRole));
-  }, [d.tools, effectiveRole, navigate, overview?.tools, runAction, showJuria]);
-
-  const caseStatusLabel = (status: string) =>
-    enumLabel('caseStatus', status) || enumPretty(status) || status;
-
-  const caseStatusTone = (status: string) => {
-    const s = status.toUpperCase();
-    if (s === 'CLOSED' || s === 'ARCHIVED' || s === 'CANCELLED') {
-      return 'bg-slate-500/15 text-slate-700 dark:text-slate-400';
-    }
-    if (s === 'IN_PROGRESS') {
-      return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400';
-    }
-    if (s === 'PENDING') {
-      return 'bg-amber-500/15 text-amber-700 dark:text-amber-400';
-    }
-    return 'bg-blue-500/15 text-blue-700 dark:text-blue-400';
-  };
-
-  const handleQuickAction = (qa: QuickAction) => {
-    runAction(qa.action);
-  };
+  const attentionRows = useMemo(() => buildAttentionRows(overview), [overview]);
 
   const handleCloseDialog = (dialogType: keyof typeof openDialogs) => {
     setOpenDialogs((s) => ({ ...s, [dialogType]: false }));
@@ -435,16 +329,7 @@ const Dashboard = () => {
     void navigateToCaseById(navigate, caseItem.id);
   };
 
-  const handleViewAllCases = () => {
-    navigate('/dashboard/cases');
-  };
-
-  const canCreateCase = !effectiveRole || hasPermission('cases.create', effectiveRole);
-
-  const handleCreateFirstCase = () => {
-    if (!canCreateCase) return;
-    runAction('create-case');
-  };
+  const canCreateCase = can('cases.create');
 
   const handleOpenCaseFromTask = (caseId: number) => {
     setDetailTaskId(null);
@@ -479,6 +364,22 @@ const Dashboard = () => {
 
   const handleOpenAppointment = (_appt: DashboardAppointmentItem) => {
     navigate('/dashboard/appointments');
+  };
+
+  const handleOpenConflict = (matterId: number | null | undefined, hrefHint?: string) => {
+    if (matterId) {
+      navigate(`/dashboard/cases/${matterId}`);
+      return;
+    }
+    navigate(hrefHint || '/dashboard/cases');
+  };
+
+  const handleOpenAttentionRow = (row: AttentionRow) => {
+    if (row.task) setDetailTaskId(row.task.id);
+    else if (row.appointment) handleOpenAppointment(row.appointment);
+    else if (row.deadline) handleOpenDeadline(row.deadline);
+    else if (row.conflict) handleOpenConflict(row.conflict.matter_id, row.conflict.href_hint);
+    else if (row.attention) handleOpenAttention(row.attention);
   };
 
   const handleCompleteTask = async (task: API.Task) => {
@@ -524,430 +425,293 @@ const Dashboard = () => {
       setDetailTaskId(null);
     } catch (error) {
       devError('Failed to mark task as done', error);
-      toast({
-        title: t.common.error,
-        description: t.tasks.toasts.updateFailed,
-        variant: 'destructive',
-      });
+      toast({ title: t.common.error, description: t.tasks.toasts.updateFailed, variant: 'destructive' });
       throw error;
     }
   };
 
-  const announcementMediaUrl = useAuthenticatedObjectUrl(
-    resolveAnnouncementMediaUrl(displayAnnouncement?.media_url)
+  const finance = overview?.finance ?? null;
+  const team = overview?.team;
+  const conflicts = overview?.conflict_review_queue;
+  const showTeam = initialLoading || team != null;
+  const showConflicts = initialLoading || conflicts != null;
+  const kpiAging = Number(overview?.kpis?.wip_aging_gt_60?.value);
+  const agingCount = Number.isFinite(kpiAging) ? kpiAging : overview?.crm?.aging_gt_60_count ?? null;
+
+  const availableWidgets: { id: DashboardWidgetId; label: string }[] = [
+    { id: 'attention', label: h.attention.title },
+    { id: 'kpis', label: d.kpis.regionAria },
+    { id: 'agenda', label: h.agenda.title },
+    { id: 'portfolio', label: d.portfolio.title },
+    { id: 'recent', label: h.recent.title },
+    ...(showJuriaAssist ? [{ id: 'assistant' as const, label: h.assistant.panelTitle }] : []),
+    ...(finance ? [{ id: 'finance' as const, label: d.financeSnapshot.title }] : []),
+    { id: 'stale', label: h.stale.title },
+    ...(team != null ? [{ id: 'team' as const, label: d.team.title }] : []),
+    ...(conflicts != null ? [{ id: 'conflicts' as const, label: d.conflictReview.title }] : []),
+    ...(tools.length > 0 ? [{ id: 'tools' as const, label: d.tools.title }] : []),
+  ];
+
+  const boundary = (id: string, node: ReactNode) => (
+    <WidgetBoundary key={id} fallbackMessage={h.widgetError} retryLabel={t.common.retry}>
+      {node}
+    </WidgetBoundary>
   );
+
+  const showAttention = isVisible('attention');
+  const showAssistant = showJuriaAssist && isVisible('assistant');
+
+  const sideWidgets = [
+    finance && isVisible('finance')
+      ? boundary(
+          'finance',
+          <FinanceSnapshotCard
+            finance={finance}
+            hideAmounts={prefs.hideAmounts}
+            onToggleAmounts={toggleAmounts}
+            onOpenFinance={() => navigate('/dashboard/finance')}
+          />,
+        )
+      : null,
+    isVisible('stale')
+      ? boundary(
+          'stale',
+          <StaleMattersCard crm={overview?.crm} agingCount={agingCount} loading={initialLoading} onNavigate={navigate} />,
+        )
+      : null,
+    showTeam && isVisible('team')
+      ? boundary(
+          'team',
+          <CompactCountCard
+            title={d.team.title}
+            description={d.team.description}
+            icon={Users}
+            count={team?.total ?? 0}
+            countLabel={tf(d.team.totalOverdue, { count: team?.total ?? 0 })}
+            tone="danger"
+            loading={initialLoading}
+          >
+            <ul className="space-y-0.5">
+              {(team?.by_assignee ?? []).map((row) => (
+                <li key={row.user_id}>
+                  <button type="button" onClick={() => navigate(row.href_hint || '/dashboard/tasks')} className={ROW_BUTTON}>
+                    <span className="min-w-0 flex-1 truncate text-base text-foreground">{row.name}</span>
+                    <span className="text-base font-semibold tabular-nums text-rose-700 dark:text-rose-300">{row.count}</span>
+                  </button>
+                </li>
+              ))}
+              {team && team.unassigned > 0 ? (
+                <li>
+                  <button type="button" onClick={() => navigate('/dashboard/tasks?overdue=1')} className={ROW_BUTTON}>
+                    <span className="min-w-0 flex-1 truncate text-base text-muted-foreground">{d.team.unassigned}</span>
+                    <span className="text-base tabular-nums text-muted-foreground">{team.unassigned}</span>
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          </CompactCountCard>,
+        )
+      : null,
+    showConflicts && isVisible('conflicts')
+      ? boundary(
+          'conflicts',
+          <CompactCountCard
+            title={d.conflictReview.title}
+            description={d.conflictReview.description}
+            icon={ShieldAlert}
+            count={conflicts?.length ?? 0}
+            countLabel={tf(d.conflictReview.pendingCount, { count: conflicts?.length ?? 0 })}
+            tone="warning"
+            loading={initialLoading}
+          >
+            <ul className="space-y-0.5">
+              {(conflicts ?? []).map((row) => (
+                <li key={row.id}>
+                  <button type="button" onClick={() => handleOpenConflict(row.matter_id, row.href_hint)} className={ROW_BUTTON}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-medium text-foreground">{row.search_query}</span>
+                      <span className="block truncate text-caption text-muted-foreground">
+                        {row.matter_reference ? tf(d.conflictReview.matterRef, { reference: row.matter_reference }) : d.conflictReview.noMatter}
+                        {row.created ? ` · ${formatRelativeTime(row.created, lang) || ''}` : ''}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
+                      {tf(d.conflictReview.matches, { count: row.result_count })}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </CompactCountCard>,
+        )
+      : null,
+  ].filter(Boolean);
+
+  const mainWidgets = [
+    isVisible('agenda')
+      ? boundary(
+          'agenda',
+          <AgendaTimeline
+            myDay={overview?.my_day}
+            loading={initialLoading}
+            onOpenTask={(task: DashboardTaskItem) => setDetailTaskId(task.id)}
+            onOpenAppointment={handleOpenAppointment}
+            onOpenDeadline={handleOpenDeadline}
+            onViewCalendar={() => navigate('/dashboard/calendar')}
+          />,
+        )
+      : null,
+    isVisible('portfolio')
+      ? boundary('portfolio', <PortfolioCard portfolio={overview?.portfolio} loading={initialLoading} onNavigate={navigate} />)
+      : null,
+    isVisible('recent')
+      ? boundary(
+          'recent',
+          <RecentCard
+            cases={(overview?.recent_cases ?? []).slice(0, 3)}
+            activity={overview?.recent_activity ?? []}
+            loading={initialLoading}
+            error={loadError}
+            onRetry={() => void loadOverview()}
+            onOpenCase={handleViewCase}
+            onViewAllCases={() => navigate('/dashboard/cases')}
+            canCreateCase={canCreateCase}
+            onCreateCase={() => canCreateCase && runAction('create-case')}
+            onNavigate={navigate}
+          />,
+        )
+      : null,
+  ].filter(Boolean);
 
   return (
     <>
-      <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent">
+      <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent" data-dash-density={prefs.density}>
         <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-          <div className="space-y-4 px-4 pb-8 pt-2 sm:px-5 lg:px-6">
-            <WorkspacePageHeader
+          <div className="space-y-[var(--dash-gap)] px-3 pb-24 pt-2 sm:px-5 md:pb-8 lg:px-6">
+            <DashboardHeader
               title={tf(d.greeting, { name: user?.first_name ?? '' })}
-              subtitle={headerSubtitle}
-              actions={
-                headerActions.length > 0 ? (
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    {headerActions.slice(0, 3).map((qa) => {
-                      const Icon = qa.icon;
-                      return (
-                        <Button
-                          key={qa.action}
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="rounded-lg"
-                          onClick={() => handleQuickAction(qa)}
-                        >
-                          <Icon size={14} className="me-1.5" />
-                          <span className="hidden sm:inline">{qa.title}</span>
-                          <span className="sm:hidden">{qa.title.split(' ').slice(-1)[0]}</span>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                ) : undefined
-              }
+              dateLine={dateLine}
+              context={headerContext}
+              primary={primaryAction}
+              secondary={secondaryActions}
+              widgets={availableWidgets.map((w) => ({ ...w, visible: isVisible(w.id) }))}
+              density={prefs.density}
+              onToggleWidget={toggleWidget}
+              onDensityChange={setDensity}
+              onReset={reset}
             />
 
-            {displayAnnouncement && (() => {
-              const style = ANNOUNCEMENT_STYLES[displayAnnouncement.type] ?? ANNOUNCEMENT_STYLES.INFO;
-              const mediaUrl = announcementMediaUrl;
-              const hasMedia = Boolean(mediaUrl && displayAnnouncement.media_kind);
-              const isImage = hasMedia && displayAnnouncement.media_kind === 'IMAGE';
-              const isVideo = hasMedia && displayAnnouncement.media_kind === 'VIDEO';
-              return (
-                <div className={style.card}>
-                  <div
-                    aria-hidden
-                    className="pointer-events-none absolute inset-0 opacity-[0.13] [background-image:linear-gradient(to_right,rgba(255,255,255,0.22)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.22)_1px,transparent_1px)] [background-size:22px_22px]"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute end-2 top-2 z-20 h-8 w-8 rounded-full border border-white/20 bg-black/25 text-white/85 backdrop-blur-md hover:bg-black/40 hover:text-white"
-                    onClick={handleHideAnnouncement}
-                    aria-label={d.hideAnnouncement}
-                    title={d.hideAnnouncement}
-                  >
-                    <X size={14} />
-                  </Button>
-                  <div className="relative z-10 flex min-w-0 flex-col sm:flex-row sm:items-stretch">
-                    {isImage && mediaUrl ? (
-                      <a
-                        href={mediaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="relative block aspect-[16/9] max-w-full overflow-hidden border-b border-white/15 sm:order-2 sm:aspect-auto sm:w-[min(220px,34%)] sm:shrink-0 sm:border-b-0 sm:border-s"
-                        title={displayAnnouncement.title}
-                      >
-                        <img
-                          src={mediaUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#3E2D71]/50 to-transparent sm:from-[#3E2D71]/20" />
-                      </a>
-                    ) : null}
-                    {isVideo && mediaUrl ? (
-                      <div className="relative aspect-[16/9] max-w-full overflow-hidden border-b border-white/15 bg-black/30 sm:order-2 sm:aspect-auto sm:w-[min(220px,34%)] sm:shrink-0 sm:border-b-0 sm:border-s">
-                        <video
-                          src={mediaUrl}
-                          controls
-                          preload="metadata"
-                          className="h-full w-full object-cover"
-                        >
-                          <track kind="captions" />
-                        </video>
-                      </div>
-                    ) : null}
-                    <div className="min-w-0 flex-1 px-3.5 pb-3.5 pt-3 sm:order-1 sm:px-4 sm:py-4">
-                      <div className="flex items-center gap-2.5 pe-8">
-                        <div className={style.iconWrap}>
-                          <Megaphone size={15} className="text-white" />
-                        </div>
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-100/80">
-                          {enumLabel('announcementType', displayAnnouncement.type) || d.announcementKicker}
-                        </span>
-                      </div>
-                      <h3 className={`${style.title} mt-2.5`}>{displayAnnouncement.title}</h3>
-                      {displayAnnouncement.message ? (
-                        <p className={style.body}>{displayAnnouncement.message}</p>
-                      ) : null}
-                      <div className="mt-3">
-                        <AnnouncementLearnMoreLink
-                          url={displayAnnouncement.link_url}
-                          label={displayAnnouncement.link_label}
-                          fallbackLabel={d.learnMore}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
             {loadError && !overview ? (
-              <div className="rounded-xl border border-dashed border-rose-200 bg-rose-50/40 px-4 py-6 text-center dark:border-rose-800/60 dark:bg-rose-950/30">
-                <p className="text-sm text-rose-700 dark:text-rose-300">{d.loadErrorDescription}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="mt-3 rounded-lg"
-                  onClick={() => void loadOverview()}
-                >
-                  {t.common.retry}
-                </Button>
+              <InlineError message={d.loadErrorDescription} retryLabel={t.common.retry} onRetry={() => void loadOverview()} />
+            ) : null}
+
+            {displayAnnouncement || showAttention || showAssistant ? (
+              <div className="grid grid-cols-1 items-stretch gap-[var(--dash-gap)] md:grid-cols-2 xl:grid-cols-12 xl:items-start">
+                {displayAnnouncement ? (
+                  <div
+                    className={cn(
+                      'min-w-0',
+                      showAttention && showAssistant
+                        ? 'xl:col-span-3'
+                        : showAttention || showAssistant
+                          ? 'xl:col-span-4'
+                          : 'md:col-span-2 xl:col-span-12',
+                    )}
+                  >
+                    {boundary(
+                      'announcement',
+                      <AnnouncementBar
+                        announcement={displayAnnouncement}
+                        mediaUrl={announcementMediaUrl}
+                        onDismiss={() => void handleHideAnnouncement()}
+                      />,
+                    )}
+                  </div>
+                ) : null}
+                {showAttention ? (
+                  <div
+                    className={cn(
+                      'min-w-0',
+                      displayAnnouncement && showAssistant
+                        ? 'xl:col-span-5'
+                        : displayAnnouncement
+                          ? 'xl:col-span-8'
+                          : showAssistant
+                            ? 'xl:col-span-8'
+                            : 'md:col-span-2 xl:col-span-12',
+                    )}
+                  >
+                    {boundary(
+                      'attention',
+                      <AttentionList
+                        rows={attentionRows}
+                        loading={initialLoading}
+                        error={loadError && !overview}
+                        onRetry={() => void loadOverview()}
+                        onOpenRow={handleOpenAttentionRow}
+                      />,
+                    )}
+                  </div>
+                ) : null}
+                {showAssistant ? (
+                  <div
+                    className={cn(
+                      'min-w-0',
+                      displayAnnouncement && showAttention
+                        ? 'md:col-span-2 xl:col-span-4'
+                        : displayAnnouncement || showAttention
+                          ? 'xl:col-span-4'
+                          : 'md:col-span-2 xl:col-span-12',
+                    )}
+                  >
+                    {boundary('assistant', <AssistantPanel enabled />)}
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
-            <AttentionSection
-              items={attentionItems}
-              loading={loading && !overview}
-              onOpenItem={handleOpenAttention}
-            />
+            {isVisible('kpis')
+              ? boundary(
+                  'kpis',
+                  <KpiRow kpis={overview?.kpis} loading={initialLoading} personal={metaScope === 'personal'} onNavigate={navigate} />,
+                )
+              : null}
 
-            <KpiOverview kpis={overview?.kpis} loading={loading && !overview} />
-
-            <MyDaySection
-              myDay={overview?.my_day}
-              loading={loading && !overview}
-              onOpenTask={(task: DashboardTaskItem) => setDetailTaskId(task.id)}
-              onOpenAppointment={handleOpenAppointment}
-              onOpenDeadline={handleOpenDeadline}
-              onViewCalendar={() => navigate('/dashboard/calendar')}
-            />
-
-            <PortfolioSection
-              portfolio={overview?.portfolio}
-              loading={loading && !overview}
-            />
-
-            <CrmHeuristicsSection
-              crm={overview?.crm}
-              loading={loading && !overview}
-            />
-
-            <TeamOverdueSection
-              team={overview?.team}
-              loading={loading && !overview}
-            />
-
-            <ConflictReviewQueue
-              items={overview?.conflict_review_queue}
-              loading={loading && !overview}
-            />
-
-            <JuriaAssistSection enabled={showJuriaAssist} />
-
-            {finance ? (
-              <FinanceSnapshot
-                finance={finance}
-                onOpenFinance={() => navigate('/dashboard/finance')}
-              />
+            {mainWidgets.length > 0 || sideWidgets.length > 0 ? (
+              <div className="grid grid-cols-1 gap-[var(--dash-gap)] xl:grid-cols-12">
+                {mainWidgets.length > 0 ? (
+                  <div className={cn('min-w-0 space-y-[var(--dash-gap)]', sideWidgets.length > 0 ? 'xl:col-span-8' : 'xl:col-span-12')}>
+                    {mainWidgets}
+                  </div>
+                ) : null}
+                {sideWidgets.length > 0 ? (
+                  <aside
+                    className={cn(
+                      'grid min-w-0 content-start gap-[var(--dash-gap)] md:grid-cols-2 xl:grid-cols-1',
+                      mainWidgets.length > 0 ? 'xl:col-span-4' : 'xl:col-span-12',
+                    )}
+                  >
+                    {sideWidgets}
+                  </aside>
+                ) : null}
+              </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              <DashboardCollapsibleCard
-                className="min-w-0 lg:col-span-2"
-                title={d.recentCases.title}
-                description={d.recentCases.description}
-                headerRight={
-                  <Button variant="outline" size="sm" className="rounded-lg" onClick={handleViewAllCases}>
-                    <Eye size={12} className="me-1.5" />
-                    {t.common.viewAll}
-                  </Button>
-                }
-              >
-                <div className="space-y-2.5">
-                  {loading && !overview ? (
-                    <div className="space-y-2.5" aria-busy="true" aria-label={d.recentCases.loading}>
-                      {[0, 1, 2].map((i) => (
-                        <div
-                          key={i}
-                          className="h-[52px] animate-pulse rounded-xl border border-slate-200/90 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-900/50"
-                        />
-                      ))}
-                    </div>
-                  ) : loadError ? (
-                    <div className="rounded-xl border border-dashed border-rose-200 bg-rose-50/40 px-4 py-6 text-center dark:border-rose-800/60 dark:bg-rose-950/30">
-                      <p className="text-sm text-rose-700 dark:text-rose-300">{d.recentCases.loadError}</p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="mt-3 rounded-lg"
-                        onClick={() => void loadOverview()}
-                      >
-                        {t.common.retry}
-                      </Button>
-                    </div>
-                  ) : displayCases.length > 0 ? (
-                    displayCases.map((c) => (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => handleViewCase(c)}
-                        className="flex w-full min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/60 p-3 text-start transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D]/40 dark:border-slate-800 dark:bg-slate-900/40 dark:hover:bg-slate-900/70"
-                        aria-label={tf(d.recentCases.openAria, { title: c.title })}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <h4 className="truncate text-sm font-medium text-slate-900 dark:text-white">{c.title}</h4>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {caseClientLabel(c.client, d.recentCases.noClient)}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <span
-                            className={[
-                              'rounded-full px-2 py-1 text-[10px] font-medium',
-                              caseStatusTone(c.status),
-                            ].join(' ')}
-                          >
-                            {caseStatusLabel(c.status)}
-                          </span>
-                          <span className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground" aria-hidden>
-                            <ArrowRight size={14} className="rtl:rotate-180" />
-                          </span>
-                        </div>
-                      </button>
-                    ))
-                  ) : (
-                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-6 text-center dark:border-slate-700 dark:bg-slate-900/30">
-                      <p className="text-sm font-medium text-slate-900 dark:text-white">{d.recentCases.empty}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{d.recentCases.emptyHint}</p>
-                      {canCreateCase ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="mt-3 rounded-lg"
-                          onClick={handleCreateFirstCase}
-                        >
-                          <FolderPlus size={12} className="me-1.5" />
-                          {d.recentCases.createCta}
-                        </Button>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-              </DashboardCollapsibleCard>
-
-              <DashboardCollapsibleCard
-                className="min-w-0"
-                title={d.recentActivity.title}
-                description={d.recentActivity.description}
-              >
-                <div className="space-y-3">
-                  {loading && !overview ? (
-                    <div className="space-y-3" aria-busy="true" aria-label={d.recentActivity.loading}>
-                      {[0, 1, 2].map((i) => (
-                        <div key={i} className="flex items-start gap-3">
-                          <div className="h-8 w-8 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
-                          <div className="flex-1 space-y-2">
-                            <div className="h-3 w-48 max-w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
-                            <div className="h-2.5 w-20 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : loadError ? (
-                    <div className="rounded-xl border border-dashed border-rose-200 bg-rose-50/40 px-4 py-6 text-center dark:border-rose-800/60 dark:bg-rose-950/30">
-                      <p className="text-sm text-rose-700 dark:text-rose-300">{d.recentActivity.loadError}</p>
-                    </div>
-                  ) : displayActivity.length > 0 ? (
-                    displayActivity.map((a, idx) => {
-                      const AIcon = ICONS[a.icon] ?? ClipboardList;
-                      const iconClass =
-                        a.icon === 'CheckSquare'
-                          ? 'text-emerald-600'
-                          : a.icon === 'Users'
-                            ? 'text-slate-500'
-                            : 'text-[#64499D]';
-                      const body = (
-                        <>
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-900">
-                            <AIcon className={`h-4 w-4 ${iconClass}`} aria-hidden />
-                          </span>
-                          <div className="flex-1">
-                            <p className="text-sm text-slate-900 dark:text-white">
-                              {activityLabel(a, d.recentActivity, tf)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {activityWhen(a, lang, d.recentActivity.today)}
-                            </p>
-                          </div>
-                        </>
-                      );
-                      if (a.kind === 'notification' && a.action_url) {
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => navigate(a.action_url!)}
-                            className="flex w-full items-start gap-3 rounded-lg text-start transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#64499D]/40 dark:hover:bg-slate-900/50"
-                          >
-                            {body}
-                          </button>
-                        );
-                      }
-                      return (
-                        <div key={idx} className="flex items-start gap-3">
-                          {body}
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <p className="text-sm text-muted-foreground">{d.recentActivity.empty}</p>
-                  )}
-                </div>
-              </DashboardCollapsibleCard>
-            </div>
-
-            {quickActions.length > 0 ? (
-              <DashboardCollapsibleCard
-                title={d.quickActions.title}
-                description={d.quickActions.description}
-              >
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                  {quickActions.map((qa, i) => {
-                    const Icon = qa.icon;
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => handleQuickAction(qa)}
-                        className="group min-w-0 w-full rounded-lg border border-slate-200/90 bg-white p-2.5 text-start transition-colors hover:border-[#64499D]/40 hover:bg-[#64499D]/5 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-[#8B6FD1]/40 dark:hover:bg-[#3E2D71]/30"
-                        aria-label={qa.title}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-900">
-                            <Icon className="h-4 w-4 text-slate-500" aria-hidden />
-                          </span>
-                          <span className="min-w-0 truncate text-xs font-medium text-slate-900 dark:text-white">
-                            {qa.title}
-                          </span>
-                          <HintKbd keys={qa.keys} className="ms-auto hidden shrink-0 opacity-70 group-hover:opacity-100 lg:inline-flex" />
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{qa.description}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </DashboardCollapsibleCard>
-            ) : null}
-
-            {toolsActions.length > 0 ? (
-              <DashboardCollapsibleCard
-                title={d.tools.title}
-                description={d.tools.description}
-                defaultOpen={false}
-              >
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                  {toolsActions.map((qa) => {
-                    const Icon = qa.icon;
-                    return (
-                      <button
-                        key={qa.id}
-                        type="button"
-                        onClick={qa.onClick}
-                        className="group min-w-0 w-full rounded-lg border border-slate-200/90 bg-white p-2.5 text-start transition-colors hover:border-[#64499D]/40 hover:bg-[#64499D]/5 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-[#8B6FD1]/40 dark:hover:bg-[#3E2D71]/30"
-                        aria-label={qa.title}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 dark:bg-slate-900">
-                            <Icon className="h-4 w-4 text-slate-500" aria-hidden />
-                          </span>
-                          <span className="min-w-0 truncate text-xs font-medium text-slate-900 dark:text-white">
-                            {qa.title}
-                          </span>
-                          {qa.keys ? (
-                            <HintKbd keys={qa.keys} className="ms-auto hidden shrink-0 opacity-70 group-hover:opacity-100 lg:inline-flex" />
-                          ) : null}
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{qa.description}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </DashboardCollapsibleCard>
-            ) : null}
-
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-              <ResearchNotebookCard />
-              <EvidenceManagerCard />
-            </div>
+            {isVisible('tools') ? boundary('tools', <ToolsGrid items={tools} />) : null}
           </div>
         </div>
+
+        {primaryAction ? (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center border-t border-border bg-background/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur md:hidden">
+            <Button type="button" className="pointer-events-auto w-full max-w-sm gap-1.5" onClick={primaryAction.onClick}>
+              <FolderPlus className="h-4 w-4" aria-hidden />
+              {primaryAction.title}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
-      <AddClientDialog
-        open={openDialogs.client}
-        onOpenChange={() => handleCloseDialog('client')}
-      />
+      <AddClientDialog open={openDialogs.client} onOpenChange={() => handleCloseDialog('client')} />
       <TaskUpdateModal ref={taskUpdateModalRef} onSuccess={refreshOverview} />
       <TaskDetailPanel
         taskId={detailTaskId}

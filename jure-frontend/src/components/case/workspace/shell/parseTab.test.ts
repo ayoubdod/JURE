@@ -21,6 +21,10 @@ describe('parseTab', () => {
     expect(parseTab('LITIGATION', 'tasks')).toEqual({ leaf: 'tasks', group: 'work' });
     expect(parseTab('LITIGATION', 'notes')).toEqual({ leaf: 'notes', group: 'work' });
     expect(parseTab('LITIGATION', 'research')).toEqual({ leaf: 'research', group: 'work' });
+    expect(parseTab('LITIGATION', 'courtTracking')).toEqual({
+      leaf: 'courtTracking',
+      group: 'courtTracking',
+    });
   });
 
   it('maps administrative details aliases to dutyFile', () => {

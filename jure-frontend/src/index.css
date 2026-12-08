@@ -358,6 +358,21 @@ html.dark [class*="border-stone-700"] {
   --header-height: 3.25rem; /* 52px */
   --sidebar-rail-width: 4rem; /* 64px — keep in sync with Sidebar SIDEBAR_RAIL_WIDTH */
   --sidebar-expanded-width: 12.5rem; /* 200px */
+
+  /* Dashboard cards — 8px grid; density toggle swaps padding/gaps */
+  --dash-radius: 0.75rem; /* 12px */
+  --dash-card-pad: 1rem; /* 16px */
+  --dash-gap: 1rem;
+  --dash-row-py: 0.5rem;
+  --dash-row-min-h: 2.75rem; /* 44px touch target */
+  --dash-side-sticky-top: 0.5rem;
+}
+
+[data-dash-density="compact"] {
+  --dash-card-pad: 0.75rem;
+  --dash-gap: 0.75rem;
+  --dash-row-py: 0.25rem;
+  --dash-row-min-h: 2.25rem;
 }
 
 /* Jure-specific utility classes */
@@ -406,13 +421,161 @@ html[dir="rtl"] button[role="combobox"] > span:first-of-type {
   text-align: right !important;
 }
 
+/* Dashboard Juria card — animated green/purple aura */
+@keyframes juria-aura-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes juria-orb-drift-a {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate(18%, -12%) scale(1.2);
+    opacity: 0.9;
+  }
+}
+
+@keyframes juria-orb-drift-b {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate(-16%, 14%) scale(1.25);
+    opacity: 0.85;
+  }
+}
+
+@keyframes juria-border-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 36px -10px rgba(16, 185, 129, 0.55),
+      0 0 44px -12px rgba(139, 92, 246, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 42px -8px rgba(139, 92, 246, 0.65),
+      0 0 50px -10px rgba(16, 185, 129, 0.5);
+  }
+}
+
+.juria-aura-ring {
+  background: linear-gradient(
+    135deg,
+    rgba(52, 211, 153, 0.55),
+    rgba(45, 212, 191, 0.25),
+    rgba(139, 92, 246, 0.55),
+    rgba(16, 185, 129, 0.4)
+  );
+  background-size: 300% 300%;
+  animation: juria-aura-shift 6s ease-in-out infinite;
+}
+
+.juria-aura-card {
+  background: linear-gradient(
+    135deg,
+    rgba(236, 253, 245, 0.95),
+    rgba(255, 255, 255, 0.92),
+    rgba(245, 243, 255, 0.95),
+    rgba(209, 250, 229, 0.9)
+  );
+  background-size: 280% 280%;
+  animation:
+    juria-aura-shift 8s ease-in-out infinite,
+    juria-border-glow 5s ease-in-out infinite;
+}
+
+.dark .juria-aura-card {
+  background: linear-gradient(
+    135deg,
+    rgba(2, 44, 34, 0.55),
+    rgba(2, 6, 23, 0.85),
+    rgba(46, 16, 101, 0.5),
+    rgba(6, 78, 59, 0.45)
+  );
+  background-size: 280% 280%;
+  box-shadow:
+    0 0 40px -10px rgba(16, 185, 129, 0.35),
+    0 0 48px -12px rgba(139, 92, 246, 0.4);
+}
+
+.juria-aura-orb-a {
+  animation: juria-orb-drift-a 7s ease-in-out infinite;
+}
+
+.juria-aura-orb-b {
+  animation: juria-orb-drift-b 9s ease-in-out infinite;
+}
+
+.juria-aura-text {
+  background-image: linear-gradient(90deg, #059669, #14b8a6, #7c3aed, #059669);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: juria-aura-shift 5s ease-in-out infinite;
+}
+
+.dark .juria-aura-text {
+  background-image: linear-gradient(90deg, #6ee7b7, #99f6e4, #c4b5fd, #6ee7b7);
+}
+
+.juria-aura-btn {
+  background-image: linear-gradient(90deg, #10b981, #14b8a6, #7c3aed, #10b981);
+  background-size: 220% auto;
+  animation: juria-aura-shift 4s ease-in-out infinite;
+}
+
+.juria-aura-tile {
+  background: linear-gradient(
+    135deg,
+    rgba(236, 253, 245, 1),
+    rgba(255, 255, 255, 1),
+    rgba(245, 243, 255, 1),
+    rgba(209, 250, 229, 1)
+  );
+  background-size: 260% 260%;
+  animation:
+    juria-aura-shift 7s ease-in-out infinite,
+    juria-border-glow 5.5s ease-in-out infinite;
+}
+
+.dark .juria-aura-tile {
+  background: linear-gradient(
+    135deg,
+    rgba(2, 44, 34, 0.45),
+    rgba(2, 6, 23, 1),
+    rgba(46, 16, 101, 0.45),
+    rgba(6, 78, 59, 0.4)
+  );
+  background-size: 260% 260%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animated-gradient,
   .pulse-glow,
   .shimmer-effect::before,
   .animate-pulse-slow,
   .animate-float,
-  .animate-float-delayed {
+  .animate-float-delayed,
+  .juria-aura-ring,
+  .juria-aura-card,
+  .juria-aura-orb-a,
+  .juria-aura-orb-b,
+  .juria-aura-text,
+  .juria-aura-btn,
+  .juria-aura-tile {
     animation: none !important;
   }
 
